@@ -1019,6 +1019,38 @@ body {
     font-family: var(--font-display);
     font-size: 2rem;
     font-weight: 800;
+    background: linear-gradient(90deg, #ffffff, var(--primary-orange), var(--primary-purple), var(--accent-cyan), #ffffff);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: titleGradientShift 8s ease infinite;
+}
+
+@keyframes titleGradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+.text-dim {
+    color: var(--text-dim);
+    transition: color 0.3s;
+}
+
+.text-dim.animate {
+    background: linear-gradient(90deg, var(--text-dim), var(--primary-orange), var(--primary-purple), var(--accent-cyan), var(--text-dim));
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: subtitleGradientShift 10s ease infinite;
+}
+
+@keyframes subtitleGradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
 }
 
 /* Tabs */

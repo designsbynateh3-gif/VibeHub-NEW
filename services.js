@@ -63,6 +63,12 @@ export class AuthService {
             options: { data: { full_name: fullName } }
         });
         if (error) throw error;
+        
+        // Auto-create profile after signup
+        if (data.user) {
+            await this.ensureProfileExists(data.user);
+        }
+        
         return data;
     }
 
@@ -369,6 +375,147 @@ export class DataService {
         if (diffHours < 24) return `${diffHours}h ago`;
         if (diffDays < 7) return `${diffDays}d ago`;
         return date.toLocaleDateString();
+    }
+
+    // Toggle reaction on a post
+    async toggleReaction(postId, userId, type) {
+        try {
+            const { data: post, error: fetchError } = await supabaseClient
+                .from('posts')
+                .select('reactions')
+                .eq('id', postId)
+                .single();
+
+            if (fetchError) throw fetchError;
+
+            const reactions = post?.reactions || {};
+            
+            if (!Array.isArray(reactions[type])) {
+                reactions[type] = [];
+            }
+
+            const typeArr = [...reactions[type]];
+            const userIdx = typeArr.indexOf(userId);
+
+            if (userIdx > -1) {
+                typeArr.splice(userIdx, 1);
+            } else {
+                typeArr.push(userId);
+            }
+
+            reactions[type] = typeArr;
+
+            const { error: updateError } = await supabaseClient
+                .from('posts')
+                .update({ reactions })
+                .eq('id', postId);
+
+            if (updateError) throw updateError;
+
+            return { added: userIdx === -1, count: typeArr.length };
+        } catch (error) {
+            console.error('Error toggling reaction:', error);
+            throw error;
+        }
+    }
+
+    // Get reactions for a post
+    async getReactions(postId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('posts')
+                .select('reactions')
+                .eq('id', postId)
+                .single();
+            
+            if (error) throw error;
+            return data?.reactions || {};
+        } catch (error) {
+            console.error('Error getting reactions:', error);
+            return {};
+        }
+    }
+
+    // Update user profile
+    async updateProfile(userId, updates) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .update(updates)
+                .eq('id', userId)
+                .select('id, username, name, avatar_url, bio, email, role, created_at, verified')
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error updating profile:', error);
+            throw error;
+        }
+    }
+
+    // Get user by ID
+    async getUserById(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .select('id, username, name, avatar_url, bio, email, role, created_at, verified, vibe_score')
+                .eq('id', userId)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error getting user:', error);
+            return null;
+        }
+    }
+
+    // Search users
+    async searchUsers(query) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .select('id, username, name, avatar_url, bio')
+                .or(`username.ilike.%${query}%,name.ilike.%${query}%`)
+                .limit(20);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error searching users:', error);
+            return [];
+        }
+    }
+
+    // Get posts by user
+    async getUserPosts(userId, limit = 20) {
+        try {
+            const { data: posts, error } = await supabaseClient
+                .from('posts')
+                .select(`*, users (id, username, name, avatar_url, verified)`)
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+            return posts?.map(post => this.formatPost(post)) || [];
+        } catch (error) {
+            console.error('Error getting user posts:', error);
+            return [];
+        }
+    }
+
+    // Subscribe to realtime posts
+    subscribeToPosts(callback) {
+        const subscription = supabaseClient
+            .channel('posts')
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, (payload) => {
+                callback(payload.new);
+            })
+            .subscribe();
+
+        return () => supabaseClient.removeChannel(subscription);
     }
 }
 

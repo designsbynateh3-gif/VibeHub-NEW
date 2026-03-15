@@ -5,5 +5,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     target: 'es2020',
+  },
+  define: {
+    'process.env': {}
   }
 });

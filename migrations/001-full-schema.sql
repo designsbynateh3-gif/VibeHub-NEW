@@ -285,8 +285,8 @@ CREATE TABLE IF NOT EXISTS payments (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   clerk_id TEXT,
   user_id UUID REFERENCES users(id) ON DELETE SET NULL,
-  email TEXT NOT DECIMAL(10,2) NOT NULL NULL,
-  amount,
+  email TEXT,
+  amount DECIMAL(10,2),
   payment_type TEXT NOT NULL CHECK (payment_type IN ('signup', 'marketplace')),
   square_payment_id TEXT,
   status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'failed', 'refunded')),
@@ -316,70 +316,101 @@ CREATE INDEX IF NOT EXISTS idx_marketplace_status ON marketplace(status);
 
 -- Users: Public read, owner update
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users are viewable by everyone" ON users;
 CREATE POLICY "Users are viewable by everyone" ON users FOR SELECT USING (true);
-CREATE POLICY "Users can update own profile" ON users FOR UPDATE USING (auth.uid()::text = clerk_id OR role = 'admin');
+DROP POLICY IF EXISTS "Users can update own profile" ON users;
+CREATE POLICY "Users can update own profile" ON users FOR UPDATE USING (auth.uid()::text = id::text OR role = 'admin');
 
 -- Posts: Public read, owner create/update/delete
 ALTER TABLE posts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Posts are viewable by everyone" ON posts;
 CREATE POLICY "Posts are viewable by everyone" ON posts FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Anyone can create posts" ON posts;
 CREATE POLICY "Anyone can create posts" ON posts FOR INSERT WITH CHECK (true);
-CREATE POLICY "Owners can update posts" ON posts FOR UPDATE USING (auth.uid()::text = clerk_id OR EXISTS (SELECT 1 FROM users WHERE users.clerk_id = auth.uid()::text AND users.role = 'admin'));
-CREATE POLICY "Owners can delete posts" ON posts FOR DELETE USING (auth.uid()::text = clerk_id OR EXISTS (SELECT 1 FROM users WHERE users.clerk_id = auth.uid()::text AND users.role = 'admin'));
+DROP POLICY IF EXISTS "Owners can update posts" ON posts;
+CREATE POLICY "Owners can update posts" ON posts FOR UPDATE USING (auth.uid()::text = user_id::text OR EXISTS (SELECT 1 FROM users WHERE users.id::text = posts.user_id::text AND users.role = 'admin'));
+DROP POLICY IF EXISTS "Owners can delete posts" ON posts;
+CREATE POLICY "Owners can delete posts" ON posts FOR DELETE USING (auth.uid()::text = user_id::text OR EXISTS (SELECT 1 FROM users WHERE users.id::text = posts.user_id::text AND users.role = 'admin'));
 
 -- Comments: Public read, owner create/update/delete
 ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Comments are viewable by everyone" ON comments;
 CREATE POLICY "Comments are viewable by everyone" ON comments FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Anyone can create comments" ON comments;
 CREATE POLICY "Anyone can create comments" ON comments FOR INSERT WITH CHECK (true);
-CREATE POLICY "Owners can update comments" ON comments FOR UPDATE USING (auth.uid()::text = clerk_id);
-CREATE POLICY "Owners can delete comments" ON comments FOR DELETE USING (auth.uid()::text = clerk_id);
+DROP POLICY IF EXISTS "Owners can update comments" ON comments;
+CREATE POLICY "Owners can update comments" ON comments FOR UPDATE USING (auth.uid()::text = user_id::text);
+DROP POLICY IF EXISTS "Owners can delete comments" ON comments;
+CREATE POLICY "Owners can delete comments" ON comments FOR DELETE USING (auth.uid()::text = user_id::text);
 
 -- Channels: Public read, owner create/update
 ALTER TABLE channels ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Channels are viewable by everyone" ON channels;
 CREATE POLICY "Channels are viewable by everyone" ON channels FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Anyone can create channels" ON channels;
 CREATE POLICY "Anyone can create channels" ON channels FOR INSERT WITH CHECK (true);
-CREATE POLICY "Owners can update channels" ON channels FOR UPDATE USING (auth.uid()::text = clerk_id);
+DROP POLICY IF EXISTS "Owners can update channels" ON channels;
+CREATE POLICY "Owners can update channels" ON channels FOR UPDATE USING (auth.uid()::text = owner_id::text);
 
 -- Videos: Public read, owner create/update
 ALTER TABLE videos ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Videos are viewable by everyone" ON videos;
 CREATE POLICY "Videos are viewable by everyone" ON videos FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Anyone can create videos" ON videos;
 CREATE POLICY "Anyone can create videos" ON videos FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Owners can update videos" ON videos;
 CREATE POLICY "Owners can update videos" ON videos FOR UPDATE USING (true);
 
 -- Messages: Only sender and receiver
 ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Messages between participants" ON messages;
 CREATE POLICY "Messages between participants" ON messages FOR SELECT USING (auth.uid()::text = sender_id::text OR auth.uid()::text = receiver_id::text);
+DROP POLICY IF EXISTS "Anyone can send messages" ON messages;
 CREATE POLICY "Anyone can send messages" ON messages FOR INSERT WITH CHECK (true);
 
 -- Notifications: Only owner
 ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Notifications for user" ON notifications FOR SELECT USING (auth.uid()::text = clerk_id);
+DROP POLICY IF EXISTS "Notifications for user" ON notifications;
+CREATE POLICY "Notifications for user" ON notifications FOR SELECT USING (auth.uid()::text = user_id::text);
+DROP POLICY IF EXISTS "Anyone can create notifications" ON notifications;
 CREATE POLICY "Anyone can create notifications" ON notifications FOR INSERT WITH CHECK (true);
 
 -- Marketplace: Public read, owner create
 ALTER TABLE marketplace ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Marketplace is viewable by everyone" ON marketplace;
 CREATE POLICY "Marketplace is viewable by everyone" ON marketplace FOR SELECT USING (status = 'active');
+DROP POLICY IF EXISTS "Anyone can create listings" ON marketplace;
 CREATE POLICY "Anyone can create listings" ON marketplace FOR INSERT WITH CHECK (true);
 
 -- Sync Spaces: Public read, authenticated create
 ALTER TABLE sync_spaces ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Sync Spaces are viewable by everyone" ON sync_spaces;
 CREATE POLICY "Sync Spaces are viewable by everyone" ON sync_spaces FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Authenticated users can create rooms" ON sync_spaces;
 CREATE POLICY "Authenticated users can create rooms" ON sync_spaces FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
-CREATE POLICY "Creator can manage room" ON sync_spaces FOR UPDATE USING (auth.uid()::text = creator_clerk_id OR EXISTS (SELECT 1 FROM users WHERE users.clerk_id = auth.uid()::text AND users.role = 'admin'));
+DROP POLICY IF EXISTS "Creator can manage room" ON sync_spaces;
+CREATE POLICY "Creator can manage room" ON sync_spaces FOR UPDATE USING (auth.uid()::text = creator_id::text OR EXISTS (SELECT 1 FROM users WHERE users.id::text = sync_spaces.creator_id::text AND users.role = 'admin'));
 
 -- Sync Space Messages: Public read, authenticated create
 ALTER TABLE sync_space_messages ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Space messages are viewable by everyone" ON sync_space_messages;
 CREATE POLICY "Space messages are viewable by everyone" ON sync_space_messages FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Authenticated users can send messages" ON sync_space_messages;
 CREATE POLICY "Authenticated users can send messages" ON sync_space_messages FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
 
 -- Reports: Admin only view
 ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Reports for admin" ON reports FOR SELECT USING (EXISTS (SELECT 1 FROM users WHERE users.clerk_id = auth.uid()::text AND users.role = 'admin'));
+DROP POLICY IF EXISTS "Reports for admin" ON reports;
+CREATE POLICY "Reports for admin" ON reports FOR SELECT USING (EXISTS (SELECT 1 FROM users WHERE users.id::text = reports.reporter_id::text AND users.role = 'admin'));
+DROP POLICY IF EXISTS "Anyone can create reports" ON reports;
 CREATE POLICY "Anyone can create reports" ON reports FOR INSERT WITH CHECK (true);
 
 -- Payments: User and admin only
 ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Payments viewable by user or admin" ON payments FOR SELECT USING (auth.uid()::text = clerk_id OR EXISTS (SELECT 1 FROM users WHERE users.clerk_id = auth.uid()::text AND users.role = 'admin'));
-CREATE POLICY "Admins can create payments" ON payments FOR INSERT WITH CHECK (EXISTS (SELECT 1 FROM users WHERE users.clerk_id = auth.uid()::text AND users.role = 'admin'));
+DROP POLICY IF EXISTS "Payments viewable by user or admin" ON payments;
+CREATE POLICY "Payments viewable by user or admin" ON payments FOR SELECT USING (auth.uid()::text = user_id::text OR EXISTS (SELECT 1 FROM users WHERE users.id::text = payments.user_id::text AND users.role = 'admin'));
+DROP POLICY IF EXISTS "Admins can create payments" ON payments;
+CREATE POLICY "Admins can create payments" ON payments FOR INSERT WITH CHECK (EXISTS (SELECT 1 FROM users WHERE users.id::text = payments.user_id::text AND users.role = 'admin'));
 
 -- =============================================
 -- SEED DATA (Demo Mode Users)
@@ -399,7 +430,10 @@ ON CONFLICT (username) DO NOTHING;
 -- =============================================
 -- SEED POSTS
 -- =============================================
-INSERT INTO posts (user_id, username, text, tags, mood, created_at) 
+-- First ensure posts table has default for id
+ALTER TABLE posts ALTER COLUMN id SET DEFAULT uuid_generate_v4();
+
+INSERT INTO posts (user_id, username, text, tags, created_at) 
 SELECT 
   id, username,
   CASE 
@@ -411,10 +445,9 @@ SELECT
     WHEN username = 'hackernova' THEN 'Open source contribution #100 is LIVE! 🎉 Two years ago I was afraid to even open a PR. Consistency is the real flex. #code #OpenSource'
     WHEN username = 'wanderlust' THEN 'Day 3 in Morocco. The medina in Marrakech smells like cumin and rose petals and old stories. Every alley has a secret. ✈️🌍'
     WHEN username = 'sunsetkim' THEN 'Golden hour at 6:42pm was perfect today. No filter. Just light doing what light does. 🌅📸'
-    WHEN username = 'the_sage' THEN 'Socrates said "I know that I know nothing." The more I learn, the more I realize he was right. Intellectual humility is a superpower. 🧠'
+    WHEN username = 'the_sage' THEN 'The more I learn, the more I realize how much I dont know. Intellectual humility is a superpower. 🧠'
   END,
   ARRAY['vibes', 'community'],
-  '☀️',
   NOW() - INTERVAL '1 day' * random() * 7
 FROM users WHERE username IN ('skyvibes', 'djbeatrix', 'neoncat', 'cosmicray', 'petalrose', 'hackernova', 'wanderlust', 'sunsetkim', 'the_sage');
 

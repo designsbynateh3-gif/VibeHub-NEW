@@ -56,6 +56,9 @@ class VibeApp {
             State.user = profile;
         }
 
+        // Setup realtime subscriptions
+        this.setupRealtime();
+
         setTimeout(() => {
             if (State.user) {
                 this.transitionToApp();
@@ -63,6 +66,21 @@ class VibeApp {
                 this.transitionToLogin();
             }
         }, 2000);
+    }
+
+    // Setup realtime subscriptions for posts
+    setupRealtime() {
+        try {
+            this.services.data.subscribeToPosts((newPost) => {
+                console.log('New post received:', newPost);
+                // Refresh timeline if on home
+                if (State.currentView === 'home') {
+                    this.navigate('home');
+                }
+            });
+        } catch (err) {
+            console.warn('Realtime setup failed:', err);
+        }
     }
 
     showLoadingScreen() {
@@ -442,15 +460,49 @@ class VibeApp {
         return `
             <div class="login-content glass-panel">
                 <h2>${isLogin ? 'Login' : 'Join'} Vibehub</h2>
+                ${!isLogin ? `<input type="text" id="register-name" class="login-input" placeholder="Display Name">` : ''}
                 <div class="login-form">
                     <input type="email" id="login-email" class="login-input" placeholder="Email Address">
                     <input type="password" id="login-password" class="login-input" placeholder="Password">
-                    <button class="login-submit" onclick="window.App.handleLogin()">${isLogin ? 'Enter The Pulse' : 'Create Identity'}</button>
+                    <button class="login-submit" onclick="window.App.handle${isLogin ? 'Login' : 'Register'}()">${isLogin ? 'Enter The Pulse' : 'Create Identity'}</button>
                     <div class="login-footer">
                         <a href="#" onclick="window.App.navigate('${isLogin ? 'register' : 'login'}')">${isLogin ? 'Need an account? Register' : 'Already linked? Login'}</a>
                     </div>
                 </div>
             </div>`;
+    }
+
+    async handleRegister() {
+        const name = document.getElementById('register-name')?.value;
+        const email = document.getElementById('login-email')?.value;
+        const password = document.getElementById('login-password')?.value;
+
+        if (!name || !email || !password) {
+            this.showToast('Please fill in all fields');
+            return;
+        }
+
+        if (password.length < 6) {
+            this.showToast('Password must be at least 6 characters');
+            return;
+        }
+
+        try {
+            this.showToast('Creating your identity...');
+            const result = await this.services.auth.signUp(email, password, name);
+            
+            if (result.user) {
+                // Auto-login after signup
+                const profile = await this.services.auth.login(email, password);
+                State.user = profile;
+                this.showToast('Welcome to the Pulse! ✨');
+                this.transitionToApp();
+            } else {
+                this.showToast('Please check your email to confirm!');
+            }
+        } catch (err) {
+            this.showToast('Registration failed: ' + err.message);
+        }
     }
 
     getProfileHTML(user) {
@@ -491,12 +543,11 @@ class VibeApp {
     }
 
     attachProfileEvents() {
-        // Load user's posts into the profile feed
         const feedEl = document.getElementById('user-posts-feed');
         if (!feedEl || !State.user) return;
 
-        this.services.data.getPosts().then(allPosts => {
-            const userPosts = allPosts.filter(p => p.userId === State.user.id);
+        // Use the new getUserPosts method for efficient user-specific post loading
+        this.services.data.getUserPosts(State.user.id).then(userPosts => {
             feedEl.innerHTML = userPosts.length > 0
                 ? userPosts.map(p => Components.post(p)).join('')
                 : '<div class="empty-state"><p>No vibes posted yet.</p></div>';
@@ -571,30 +622,32 @@ class VibeApp {
         if (countEl) countEl.innerText = current + 1;
 
         try {
-            // Fetch current reactions JSONB
-            const { data: post } = await window._supabase || (await import('./services.js')).supabaseClient
-                .from('posts').select('reactions').eq('id', postId).single();
-
-            const reactions = post?.reactions || {};
-            const typeArr = Array.isArray(reactions[type]) ? reactions[type] : [];
-
-            // Toggle reaction
-            const userIdx = typeArr.indexOf(State.user.id);
-            if (userIdx > -1) {
-                typeArr.splice(userIdx, 1);
-                if (countEl) countEl.innerText = Math.max(0, current - 1);
-            } else {
-                typeArr.push(State.user.id);
+            // Use the new toggleReaction method from DataService
+            const result = await this.services.data.toggleReaction(postId, State.user.id, type);
+            
+            // Update UI based on result
+            if (countEl) {
+                if (result.added) {
+                    countEl.innerText = current + 1;
+                } else {
+                    countEl.innerText = Math.max(0, current - 1);
+                }
             }
-            reactions[type] = typeArr;
+
+            // Toggle active class on button
+            buttonEl.classList.toggle('active', result.added);
 
             // Trigger popup
             const rect = buttonEl.getBoundingClientRect();
-            const emojis = { like: '👍', dislike: '👎', heat: '🔥', admire: '✨', cap: '🧢', wild: '🦁' };
+            const emojis = { 
+                like: '👍', dislike: '👎', heat: '🔥', admire: '✨', 
+                cap: '🧢', wild: '🦁', cold: '🥶', mindblown: '🤯', respect: '🙏' 
+            };
             this.triggerReactionPopup(rect.x, rect.y, emojis[type] || '✨');
         } catch (err) {
             console.error('Reaction error:', err);
             if (countEl) countEl.innerText = current; // Revert
+            this.showToast('Could not react: ' + err.message);
         }
     }
 
@@ -739,20 +792,48 @@ class VibeApp {
         resultsEl.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
 
         try {
+            // Search posts
             const posts = await this.services.data.getPosts();
-            const matched = posts.filter(p =>
+            const matchedPosts = posts.filter(p =>
                 p.content?.toLowerCase().includes(query.toLowerCase()) ||
                 p.handle?.toLowerCase().includes(query.toLowerCase()) ||
                 p.displayName?.toLowerCase().includes(query.toLowerCase())
             );
 
-            resultsEl.innerHTML = matched.length > 0
-                ? `<p class="text-dim" style="margin-bottom:10px">${matched.length} result(s) for "${query}"</p>` + matched.map(p => Components.post(p)).join('')
-                : `<div class="empty-state"><p>No vibes found for "${query}".</p></div>`;
+            // Search users
+            const matchedUsers = await this.services.data.searchUsers(query);
 
+            let html = '';
+            
+            // Users section
+            if (matchedUsers.length > 0) {
+                html += `<div class="section-title">Users</div>`;
+                html += matchedUsers.map(u => `
+                    <div class="post-card glass-panel" style="display:flex;align-items:center;gap:12px">
+                        <img src="${u.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + u.id}" 
+                            style="width:48px;height:48px;border-radius:50%">
+                        <div>
+                            <strong>${u.name || u.username}</strong>
+                            <p class="text-dim">@${u.username}</p>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Posts section
+            if (matchedPosts.length > 0) {
+                html += `<p class="text-dim" style="margin:20px 0 10px">${matchedPosts.length} post(s) for "${query}"</p>`;
+                html += matchedPosts.map(p => Components.post(p)).join('');
+            }
+
+            if (!html) {
+                html = `<div class="empty-state"><p>No vibes found for "${query}".</p></div>`;
+            }
+
+            resultsEl.innerHTML = html;
             this.attachPostReactionEvents();
         } catch (err) {
-            resultsEl.innerHTML = `<div class="error-view"><p>${err.message}</p></div>`;
+            resultsEl.innerHTML = `<div class="error-view"><p>Search failed: ${err.message}</p></div>`;
         }
     }
 
@@ -764,19 +845,15 @@ class VibeApp {
         if (!State.user) return;
 
         try {
-            const { supabaseClient } = await import('./services.js');
-            const { error } = await supabaseClient
-                .from('users')
-                .update({ name, username, bio })
-                .eq('id', State.user.id);
+            // Use the new updateProfile method from DataService
+            const updated = await this.services.data.updateProfile(State.user.id, { name, username, bio });
 
-            if (error) throw error;
-
-            State.user.name = name;
-            State.user.username = username;
-            State.user.bio = bio;
+            State.user.name = updated.name;
+            State.user.username = updated.username;
+            State.user.bio = updated.bio;
 
             this.showToast('Profile updated ✨');
+            this.navigate('profile');
         } catch (err) {
             this.showToast('Update failed: ' + err.message);
         }
