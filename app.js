@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -27,7 +27,9 @@ class VibeApp {
             data: new DataService(),
             video: new VideoService(),
             chat: new ChatService(),
-            admin: new AdminService()
+            admin: new AdminService(),
+            friends: new FriendsService(),
+            messaging: new MessagingService()
         };
         this.init();
     }
@@ -254,8 +256,10 @@ class VibeApp {
                     break;
                 }
                 case 'messages': {
-                    // FIXED: was falling to default for all users
-                    container.innerHTML = this.getMessagesHTML();
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    const conversations = await this.services.messaging.getConversations(State.user.id);
+                    container.innerHTML = this.getMessagesHTML(conversations);
+                    this.attachMessagesEvents();
                     break;
                 }
                 case 'profile': {
@@ -284,6 +288,13 @@ class VibeApp {
                     const stats = await this.services.admin.getStats();
                     const users = await this.services.admin.getAllUsers();
                     container.innerHTML = Components.adminPanel(stats, users);
+                    break;
+                }
+                case 'friends': {
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    const friendsData = await this.getFriendsData();
+                    container.innerHTML = this.getFriendsHTML(friendsData);
+                    this.attachFriendsEvents();
                     break;
                 }
                 default:
@@ -392,17 +403,119 @@ class VibeApp {
             </div>`;
     }
 
-    getMessagesHTML() {
+    getMessagesHTML(conversations = []) {
         return `
             <div class="view-header animate-fade">
                 <h1 class="view-title">Messages</h1>
                 <p class="text-dim">Direct neural transmissions.</p>
             </div>
-            <div class="messages-container glass-panel" style="padding:20px;text-align:center">
-                <span style="font-size:3rem">✉️</span>
-                <p style="margin-top:10px">Direct messaging coming soon.</p>
-                <p class="text-dim">Stay linked.</p>
+            <div class="messages-layout">
+                <div class="conversations-list glass-panel">
+                    <h3>Chats</h3>
+                    ${conversations.length > 0 
+                        ? conversations.map(c => {
+                            const other = c.participants[0] || {};
+                            return `
+                                <div class="conversation-item" data-id="${c.id}" onclick="window.App.openConversation('${c.id}')">
+                                    <img src="${other.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + other.id}" 
+                                         class="conversation-avatar">
+                                    <div class="conversation-info">
+                                        <strong>${other.name || other.username || 'User'}</strong>
+                                        <p class="text-dim">${c.lastMessage?.content || 'No messages yet'}</p>
+                                    </div>
+                                    ${c.unreadCount > 0 ? `<span class="unread-badge">${c.unreadCount}</span>` : ''}
+                                </div>
+                            `;
+                        }).join('')
+                        : '<p class="text-dim" style="padding:20px">No conversations yet.</p>'
+                    }
+                </div>
+                <div class="conversation-view glass-panel" id="conversation-view">
+                    <div class="empty-state">
+                        <span style="font-size:3rem">💬</span>
+                        <p>Select a conversation to start messaging.</p>
+                    </div>
+                </div>
             </div>`;
+    }
+
+    attachMessagesEvents() {
+        // Events are attached via onclick in HTML
+    }
+
+    async openConversation(conversationId) {
+        const view = document.getElementById('conversation-view');
+        if (!view) return;
+
+        view.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+
+        try {
+            const conversation = await this.services.messaging.getConversation(conversationId, State.user.id);
+            if (!conversation) {
+                view.innerHTML = '<div class="empty-state"><p>Conversation not found.</p></div>';
+                return;
+            }
+
+            await this.services.messaging.markAsRead(conversationId, State.user.id);
+
+            const other = conversation.participants.find(p => p.id !== State.user.id) || {};
+            
+            view.innerHTML = `
+                <div class="conversation-header">
+                    <img src="${other.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + other.id}" 
+                         class="conversation-avatar-small">
+                    <strong>${other.name || other.username || 'User'}</strong>
+                </div>
+                <div class="messages-scroll" id="messages-scroll">
+                    ${conversation.messages.map(m => `
+                        <div class="message ${m.isMine ? 'message-sent' : 'message-received'}">
+                            ${!m.isMine ? `<img src="${m.senderAvatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.senderId}" class="message-avatar">` : ''}
+                            <div class="message-bubble">
+                                <p>${m.content}</p>
+                                <span class="message-time">${this.formatMessageTime(m.createdAt)}</span>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="message-input-area">
+                    <input type="text" id="message-input" placeholder="Type a message..." 
+                           onkeydown="if(event.key==='Enter')window.App.sendMessage('${conversationId}')">
+                    <button class="btn-primary" onclick="window.App.sendMessage('${conversationId}')">Send</button>
+                </div>
+            `;
+
+            // Scroll to bottom
+            const scrollEl = document.getElementById('messages-scroll');
+            if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+        } catch (err) {
+            view.innerHTML = '<div class="empty-state"><p>Could not load conversation.</p></div>';
+        }
+    }
+
+    async sendMessage(conversationId) {
+        const input = document.getElementById('message-input');
+        const content = input?.value?.trim();
+        
+        if (!content) return;
+
+        try {
+            await this.services.messaging.sendMessage(conversationId, State.user.id, content);
+            input.value = '';
+            await this.openConversation(conversationId);
+        } catch (err) {
+            this.showToast('Could not send message: ' + err.message);
+        }
+    }
+
+    formatMessageTime(dateStr) {
+        const date = new Date(dateStr);
+        const now = new Date();
+        const diff = now - date;
+        
+        if (diff < 60000) return 'Just now';
+        if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+        if (diff < 86400000) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
     }
 
     getSettingsHTML() {
@@ -439,6 +552,165 @@ class VibeApp {
                     </button>
                 </div>
             </div>`;
+    }
+
+    async getFriendsData() {
+        if (!State.user) return { friends: [], requests: [], sent: [] };
+        
+        try {
+            const [friends, requests, sent] = await Promise.all([
+                this.services.friends.getFriends(State.user.id),
+                this.services.friends.getPendingRequests(State.user.id),
+                this.services.friends.getSentRequests(State.user.id)
+            ]);
+            return { friends, requests, sent };
+        } catch (err) {
+            console.error('Error loading friends data:', err);
+            return { friends: [], requests: [], sent: [] };
+        }
+    }
+
+    getFriendsHTML(data) {
+        const { friends, requests, sent } = data;
+        return `
+            <div class="view-header animate-fade">
+                <h1 class="view-title">Connections</h1>
+                <p class="text-dim">Your neural network.</p>
+            </div>
+            <div class="friends-container">
+                <div class="friends-header">
+                    <button class="friends-tab active" data-tab="friends">Friends (${friends.length})</button>
+                    <button class="friends-tab" data-tab="requests">Requests (${requests.length})</button>
+                    <button class="friends-tab" data-tab="search">Find Friends</button>
+                </div>
+                
+                <div id="friends-content">
+                    ${friends.length > 0 
+                        ? friends.map(f => Components.friendCard(f)).join('')
+                        : '<div class="empty-state"><span style="font-size:2rem">🤝</span><p>No connections yet.</p></div>'
+                    }
+                </div>
+            </div>`;
+    }
+
+    attachFriendsEvents() {
+        document.querySelectorAll('.friends-tab').forEach(tab => {
+            tab.addEventListener('click', async (e) => {
+                document.querySelectorAll('.friends-tab').forEach(t => t.classList.remove('active'));
+                e.target.classList.add('active');
+                
+                const tab = e.target.dataset.tab;
+                await this.loadFriendsTab(tab);
+            });
+        });
+    }
+
+    async loadFriendsTab(tab) {
+        const content = document.getElementById('friends-content');
+        if (!content) return;
+
+        if (tab === 'friends') {
+            const friends = await this.services.friends.getFriends(State.user.id);
+            content.innerHTML = friends.length > 0 
+                ? friends.map(f => Components.friendCard(f)).join('')
+                : '<div class="empty-state"><span style="font-size:2rem">🤝</span><p>No connections yet.</p></div>';
+        } else if (tab === 'requests') {
+            const requests = await this.services.friends.getPendingRequests(State.user.id);
+            content.innerHTML = requests.length > 0
+                ? requests.map(r => Components.friendCard(r, true)).join('')
+                : '<div class="empty-state"><span style="font-size:2rem">📬</span><p>No pending requests.</p></div>';
+        } else if (tab === 'search') {
+            content.innerHTML = `
+                <div class="search-bar-large glass-panel" style="margin-bottom:20px">
+                    <input type="text" id="friend-search-input" class="login-input" placeholder="Search users by username..." style="margin:0;width:100%">
+                    <button class="btn-primary" id="friend-search-btn" style="margin-top:10px;width:100%">🔍 Search</button>
+                </div>
+                <div id="friend-search-results"></div>
+            `;
+            document.getElementById('friend-search-btn')?.addEventListener('click', () => this.searchFriends());
+            document.getElementById('friend-search-input')?.addEventListener('keydown', e => {
+                if (e.key === 'Enter') this.searchFriends();
+            });
+        }
+    }
+
+    async searchFriends() {
+        const input = document.getElementById('friend-search-input');
+        const results = document.getElementById('friend-search-results');
+        const query = input?.value?.trim();
+        
+        if (!query || !results) return;
+        
+        results.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+        
+        try {
+            const users = await this.services.data.searchUsers(query);
+            const friends = await this.services.friends.getFriends(State.user.id);
+            const friendIds = friends.map(f => f.friendId);
+            
+            const filtered = users.filter(u => u.id !== State.user.id && !friendIds.includes(u.id));
+            
+            results.innerHTML = filtered.length > 0
+                ? filtered.map(u => Components.userSearchCard(u)).join('')
+                : '<div class="empty-state"><p>No users found.</p></div>';
+        } catch (err) {
+            results.innerHTML = '<div class="empty-state"><p>Search failed.</p></div>';
+        }
+    }
+
+    async sendFriendRequest(friendId) {
+        try {
+            await this.services.friends.sendFriendRequest(State.user.id, friendId);
+            this.showToast('Friend request sent! ✨');
+            await this.loadFriendsTab('search');
+        } catch (err) {
+            this.showToast(err.message);
+        }
+    }
+
+    async acceptFriend(requestId) {
+        try {
+            await this.services.friends.acceptFriendRequest(State.user.id, requestId);
+            this.showToast('Friend added! 🤝');
+            await this.loadFriendsTab('requests');
+        } catch (err) {
+            this.showToast('Error: ' + err.message);
+        }
+    }
+
+    async rejectFriend(requestId) {
+        try {
+            await this.services.friends.rejectFriendRequest(State.user.id, requestId);
+            this.showToast('Request declined.');
+            await this.loadFriendsTab('requests');
+        } catch (err) {
+            this.showToast('Error: ' + err.message);
+        }
+    }
+
+    async unfriend(friendId) {
+        if (!confirm('Remove this connection?')) return;
+        try {
+            await this.services.friends.unfriend(State.user.id, friendId);
+            this.showToast('Connection removed.');
+            await this.loadFriendsTab('friends');
+        } catch (err) {
+            this.showToast('Error: ' + err.message);
+        }
+    }
+
+    async startMessage(friendId) {
+        try {
+            const conversationId = await this.services.messaging.startConversation(State.user.id, friendId);
+            this.navigate('messages');
+            setTimeout(() => this.openConversation(conversationId), 100);
+        } catch (err) {
+            this.showToast('Could not start conversation: ' + err.message);
+        }
+    }
+
+    navigateToProfile(userId) {
+        this.navigate('profile');
     }
 
     getHomeHTML(posts) {
@@ -712,53 +984,80 @@ class VibeApp {
         this.showToast(isAdmin ? `Admin: Delete or manage post ${postId}` : 'Post options coming soon.');
     }
 
-    // FIXED: showCommentModal was wired in components but never defined
+    // Show comments modal
     showCommentModal(postId) {
         const modal = document.getElementById('modal-container');
         const content = document.getElementById('modal-content');
         if (!modal || !content) return;
 
-        content.innerHTML = `
-            <div class="modal-header">
-                <h2>Comments</h2>
-                <button onclick="window.App.closeModal()" style="background:none;border:none;color:var(--text-primary);font-size:1.5rem;cursor:pointer">✕</button>
-            </div>
-            <div id="comments-list" style="max-height:300px;overflow-y:auto;margin:10px 0">
-                <div class="loader-view"><div class="spinner"></div></div>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:10px">
-                <input type="text" id="comment-input" class="login-input" placeholder="Add your vibe..." style="flex:1;margin:0">
-                <button class="btn-primary" id="submit-comment-btn">Send</button>
-            </div>`;
-
+        // Show loading first
+        content.innerHTML = Components.commentsModal(postId, []);
         modal.classList.remove('hidden');
         modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
 
         // Load comments
-        this.services.data.getComments(postId).then(comments => {
-            const listEl = document.getElementById('comments-list');
-            if (!listEl) return;
-            listEl.innerHTML = comments.length > 0
-                ? comments.map(c => `
-                    <div style="padding:10px;border-bottom:1px solid rgba(255,255,255,0.1)">
-                        <strong>${c.users?.name || 'Unknown'}</strong>
-                        <p style="margin:4px 0;color:var(--text-secondary)">${c.text}</p>
-                    </div>`).join('')
-                : '<div class="empty-state" style="padding:20px">No comments yet. Be the first!</div>';
-        });
+        this.loadComments(postId);
+    }
 
-        document.getElementById('submit-comment-btn')?.addEventListener('click', async () => {
-            const text = document.getElementById('comment-input')?.value?.trim();
-            if (!text || !State.user) return;
-            try {
-                await this.services.data.addComment(postId, State.user.id, text);
-                this.showToast('Comment added ✨');
-                this.closeModal();
-                if (State.currentView === 'home') this.navigate('home');
-            } catch (err) {
-                this.showToast('Could not add comment: ' + err.message);
-            }
-        });
+    async loadComments(postId) {
+        const listEl = document.getElementById('comments-list');
+        if (!listEl) return;
+
+        try {
+            const comments = await this.services.data.getComments(postId);
+            
+            // Format comments for display
+            const formattedComments = comments.map(c => ({
+                id: c.id,
+                userId: c.user_id,
+                postId: c.post_id,
+                content: c.text,
+                audioUrl: c.audio_url,
+                displayName: c.users?.name || c.username || 'User',
+                avatar: c.users?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + c.user_id,
+                timestamp: this.services.data.formatTimestamp(c.created_at),
+                reactions: c.reactions || {}
+            }));
+
+            listEl.innerHTML = formattedComments.length > 0
+                ? formattedComments.map(c => Components.comment(c)).join('')
+                : '<p class="empty-comments">No responses yet. Be the first!</p>';
+        } catch (err) {
+            console.error('Error loading comments:', err);
+            listEl.innerHTML = '<p class="empty-comments">Could not load comments.</p>';
+        }
+    }
+
+    async submitComment(postId) {
+        const textEl = document.getElementById('comment-text');
+        const audioEl = document.getElementById('comment-audio');
+        const text = textEl?.value?.trim();
+        const audioFile = audioEl?.files[0];
+
+        if (!text && !audioFile) {
+            this.showToast('Add a message or audio!');
+            return;
+        }
+
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
+
+        try {
+            await this.services.data.addComment(postId, State.user.id, text || '', audioFile || null);
+            this.showToast('Response added! ✨');
+            this.loadComments(postId);
+            textEl.value = '';
+            if (audioEl) audioEl.value = '';
+        } catch (err) {
+            console.error('Error adding comment:', err);
+            this.showToast('Could not add response: ' + err.message);
+        }
+    }
+
+    showReplyModal(commentId) {
+        this.showToast('Reply feature coming soon!');
     }
 
     closeModal() {
@@ -780,14 +1079,12 @@ class VibeApp {
             return;
         }
 
-        console.log('Creating post with userId:', State.user.id, 'username:', State.user.username);
-
         const submitBtn = document.getElementById('submit-post-btn');
         if (submitBtn) submitBtn.disabled = true;
         this.showToast('Broadcasting vibe...');
 
         try {
-            const result = await this.services.data.addPost({
+            await this.services.data.addPost({
                 userId: State.user.id,
                 handle: State.user.username,
                 content: text || '',
@@ -795,12 +1092,10 @@ class VibeApp {
                 tags: []
             });
 
-            console.log('Post created successfully:', result);
             this.closeModal();
             this.showToast('Vibe broadcast! ✨');
             this.navigate('home');
         } catch (err) {
-            console.error('Post failed:', err);
             this.showToast('Post failed: ' + err.message);
             if (submitBtn) submitBtn.disabled = false;
         }

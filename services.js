@@ -181,11 +181,6 @@ export class AuthService {
 export class DataService {
 
     async addPost(postObj) {
-        console.log('=== ADDING POST ===');
-        console.log('userId:', postObj.userId);
-        console.log('handle:', postObj.handle);
-        console.log('content:', postObj.content);
-        
         try {
             let mediaUrl = null;
             let mediaType = 'none';
@@ -221,8 +216,6 @@ export class DataService {
                 .select(`*, users (id, username, name, avatar_url, verified)`)
                 .single();
 
-            console.log('Insert result:', postData, 'error:', postError);
-            
             if (postError) throw postError;
             return this.formatPost(postData);
         } catch (error) {
@@ -245,21 +238,7 @@ export class DataService {
     
     async getPosts(tab = 'all', communityId = null, limit = 50, offset = 0) {
         try {
-            // FIRST: Get ALL raw posts - no filters, no joins
-            const { data: allRawPosts } = await supabaseClient
-                .from('posts')
-                .select('id, user_id, text, created_at')
-                .order('created_at', { ascending: false })
-                .limit(100);
-            
-            console.log('=== ALL RAW POSTS IN DATABASE ===');
-            console.log('Total posts:', allRawPosts?.length || 0);
-            allRawPosts?.forEach((p, i) => {
-                console.log(`${i+1}. userId: ${p.user_id}, text: "${p.text?.substring(0,40)}...", created: ${p.created_at}`);
-            });
-            console.log('==================================');
-
-            // Now try with join
+            // Get posts with user join
             let query = supabaseClient
                 .from('posts')
                 .select(`*, users (id, username, name, avatar_url, verified, role)`)
@@ -270,20 +249,7 @@ export class DataService {
             
             if (error) {
                 console.error('Error with joined query:', error);
-                // Fall back to raw posts without join
-                const fallbackPosts = allRawPosts?.map(p => ({
-                    id: p.id,
-                    userId: p.user_id,
-                    displayName: 'Unknown User',
-                    handle: 'user',
-                    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + p.user_id,
-                    content: p.text,
-                    media: null,
-                    type: 'none',
-                    reactions: {},
-                    timestamp: new Date(p.created_at).toLocaleDateString(),
-                })) || [];
-                return fallbackPosts;
+                return [];
             }
 
             if (!posts || posts.length === 0) {
@@ -296,7 +262,7 @@ export class DataService {
             return validPosts.map(post => this.formatPost(post));
         } catch (error) {
             console.error('Error getting posts:', error);
-            throw error;
+            return [];
         }
     }
 
@@ -727,5 +693,405 @@ export class AdminService {
 
     async deletePost(postId) {
         return await supabaseClient.from('posts').delete().eq('id', postId);
+    }
+}
+
+// --- FRIENDS SERVICE ---
+export class FriendsService {
+    constructor() {}
+
+    async sendFriendRequest(userId, friendId) {
+        if (userId === friendId) {
+            throw new Error("You can't befriend yourself");
+        }
+        
+        try {
+            const { data: existing } = await supabaseClient
+                .from('friends')
+                .select('*')
+                .or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`)
+                .single();
+
+            if (existing) {
+                if (existing.status === 'accepted') {
+                    throw new Error('Already friends');
+                } else if (existing.status === 'pending') {
+                    if (existing.friend_id === userId) {
+                        throw new Error('Friend request already received');
+                    }
+                    throw new Error('Friend request already sent');
+                }
+            }
+
+            const { data, error } = await supabaseClient
+                .from('friends')
+                .insert({ user_id: userId, friend_id: friendId, status: 'pending' })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error sending friend request:', error);
+            throw error;
+        }
+    }
+
+    async acceptFriendRequest(userId, friendId) {
+        try {
+            const { error } = await supabaseClient
+                .from('friends')
+                .update({ status: 'accepted' })
+                .eq('friend_id', userId)
+                .eq('user_id', friendId)
+                .eq('status', 'pending');
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error accepting friend request:', error);
+            throw error;
+        }
+    }
+
+    async rejectFriendRequest(userId, friendId) {
+        try {
+            const { error } = await supabaseClient
+                .from('friends')
+                .update({ status: 'rejected' })
+                .eq('friend_id', userId)
+                .eq('user_id', friendId)
+                .eq('status', 'pending');
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error rejecting friend request:', error);
+            throw error;
+        }
+    }
+
+    async unfriend(userId, friendId) {
+        try {
+            const { error } = await supabaseClient
+                .from('friends')
+                .delete()
+                .or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`);
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error removing friend:', error);
+            throw error;
+        }
+    }
+
+    async getFriends(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('friends')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url),
+                    friend:friend_id(id, username, name, avatar_url)
+                `)
+                .eq('status', 'accepted')
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+
+            if (error) throw error;
+            
+            return (data || []).map(f => {
+                const friendUser = f.user_id === userId ? f.friend : f.user;
+                return {
+                    id: f.id,
+                    friendId: friendUser.id,
+                    username: friendUser.username,
+                    name: friendUser.name,
+                    avatarUrl: friendUser.avatar_url,
+                    friendSince: f.created_at
+                };
+            });
+        } catch (error) {
+            console.error('Error getting friends:', error);
+            return [];
+        }
+    }
+
+    async getPendingRequests(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('friends')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url)
+                `)
+                .eq('status', 'pending')
+                .eq('friend_id', userId);
+
+            if (error) throw error;
+
+            return (data || []).map(f => ({
+                id: f.id,
+                requestId: f.user_id,
+                username: f.user.username,
+                name: f.user.name,
+                avatarUrl: f.user.avatar_url,
+                requestedAt: f.created_at
+            }));
+        } catch (error) {
+            console.error('Error getting pending requests:', error);
+            return [];
+        }
+    }
+
+    async getSentRequests(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('friends')
+                .select(`
+                    *,
+                    friend:friend_id(id, username, name, avatar_url)
+                `)
+                .eq('status', 'pending')
+                .eq('user_id', userId);
+
+            if (error) throw error;
+
+            return (data || []).map(f => ({
+                id: f.id,
+                requestId: f.friend_id,
+                username: f.friend.username,
+                name: f.friend.name,
+                avatarUrl: f.friend.avatar_url,
+                sentAt: f.created_at
+            }));
+        } catch (error) {
+            console.error('Error getting sent requests:', error);
+            return [];
+        }
+    }
+
+    async updateTopEight(userId, topEightIds) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .update({ top_eight: topEightIds })
+                .eq('id', userId)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error updating top eight:', error);
+            throw error;
+        }
+    }
+}
+
+// --- MESSAGING SERVICE ---
+export class MessagingService {
+    constructor() {}
+
+    async getConversations(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('conversation_participants')
+                .select(`
+                    conversation_id,
+                    last_read_at,
+                    conversation:conversations(
+                        id,
+                        updated_at,
+                        participants:conversation_participants(
+                            user_id,
+                            user:user_id(id, username, name, avatar_url)
+                        ),
+                        messages(
+                            id,
+                            sender_id,
+                            content,
+                            created_at,
+                            is_read
+                        )
+                    )
+                `)
+                .eq('user_id', userId)
+                .order('conversation.updated_at', { ascending: false });
+
+            if (error) throw error;
+
+            return (data || []).map(cp => {
+                const otherParticipants = cp.conversation.participants.filter(p => p.user_id !== userId);
+                const lastMessage = cp.conversation.messages?.[0];
+                
+                return {
+                    id: cp.conversation_id,
+                    updatedAt: cp.conversation.updated_at,
+                    lastMessage: lastMessage ? {
+                        id: lastMessage.id,
+                        content: lastMessage.content,
+                        senderId: lastMessage.sender_id,
+                        createdAt: lastMessage.created_at,
+                        isRead: lastMessage.is_read
+                    } : null,
+                    unreadCount: cp.conversation.messages?.filter(m => !m.is_read && m.sender_id !== userId).length || 0,
+                    participants: otherParticipants.map(p => ({
+                        id: p.user.id,
+                        username: p.user.username,
+                        name: p.user.name,
+                        avatarUrl: p.user.avatar_url
+                    }))
+                };
+            });
+        } catch (error) {
+            console.error('Error getting conversations:', error);
+            return [];
+        }
+    }
+
+    async getConversation(conversationId, userId) {
+        try {
+            const { data: messages, error } = await supabaseClient
+                .from('messages')
+                .select(`
+                    *,
+                    sender:sender_id(id, username, name, avatar_url)
+                `)
+                .eq('conversation_id', conversationId)
+                .order('created_at', { ascending: true });
+
+            if (error) throw error;
+
+            const { data: participants } = await supabaseClient
+                .from('conversation_participants')
+                .select(`
+                    user:user_id(id, username, name, avatar_url)
+                `)
+                .eq('conversation_id', conversationId);
+
+            return {
+                id: conversationId,
+                messages: (messages || []).map(m => ({
+                    id: m.id,
+                    senderId: m.sender_id,
+                    senderName: m.sender.name,
+                    senderUsername: m.sender.username,
+                    senderAvatar: m.sender.avatar_url,
+                    content: m.content,
+                    mediaUrl: m.media_url,
+                    createdAt: m.created_at,
+                    isRead: m.is_read,
+                    isMine: m.sender_id === userId
+                })),
+                participants: (participants || []).map(p => p.user)
+            };
+        } catch (error) {
+            console.error('Error getting conversation:', error);
+            return null;
+        }
+    }
+
+    async startConversation(userId, otherUserId) {
+        try {
+            // Check if conversation already exists
+            const { data: existing } = await supabaseClient
+                .from('conversation_participants')
+                .select('conversation_id')
+                .eq('user_id', userId);
+
+            if (existing?.length) {
+                for (const ep of existing) {
+                    const { data: other } = await supabaseClient
+                        .from('conversation_participants')
+                        .select('user_id')
+                        .eq('conversation_id', ep.conversation_id)
+                        .eq('user_id', otherUserId)
+                        .single();
+                    if (other) {
+                        return ep.conversation_id;
+                    }
+                }
+            }
+
+            // Create new conversation
+            const { data: conversation, error } = await supabaseClient
+                .from('conversations')
+                .insert({})
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            // Add participants
+            await supabaseClient
+                .from('conversation_participants')
+                .insert([
+                    { conversation_id: conversation.id, user_id: userId },
+                    { conversation_id: conversation.id, user_id: otherUserId }
+                ]);
+
+            return conversation.id;
+        } catch (error) {
+            console.error('Error starting conversation:', error);
+            throw error;
+        }
+    }
+
+    async sendMessage(conversationId, senderId, content, mediaFile = null) {
+        try {
+            let mediaUrl = null;
+
+            if (mediaFile) {
+                const fileExt = mediaFile.name.split('.').pop();
+                const filePath = `messages/${conversationId}/${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${fileExt}`;
+                
+                const { error: uploadError } = await supabaseClient.storage
+                    .from('message-media')
+                    .upload(filePath, mediaFile);
+
+                if (!uploadError) {
+                    const { data: urlData } = supabaseClient.storage
+                        .from('message-media')
+                        .getPublicUrl(filePath);
+                    mediaUrl = urlData.publicUrl;
+                }
+            }
+
+            const { data, error } = await supabaseClient
+                .from('messages')
+                .insert({
+                    conversation_id: conversationId,
+                    sender_id: senderId,
+                    content,
+                    media_url: mediaUrl
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error sending message:', error);
+            throw error;
+        }
+    }
+
+    async markAsRead(conversationId, userId) {
+        try {
+            await supabaseClient
+                .from('conversation_participants')
+                .update({ last_read_at: new Date().toISOString() })
+                .eq('conversation_id', conversationId)
+                .eq('user_id', userId);
+
+            await supabaseClient
+                .from('messages')
+                .update({ is_read: true })
+                .eq('conversation_id', conversationId)
+                .neq('sender_id', userId);
+        } catch (error) {
+            console.error('Error marking as read:', error);
+        }
     }
 }

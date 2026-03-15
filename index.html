@@ -89,16 +89,31 @@
                 <button class="nav-link active" data-view="home" title="Home">
                     <span class="icon">🏠</span><span class="label">Home</span>
                 </button>
-                <button class="nav-link" data-view="vibestream" title="VibeStream">
-                    <span class="icon">📺</span><span class="label">VibeStream</span>
+                <button class="nav-link" data-view="communities" title="Communities">
+                    <span class="icon">👥</span><span class="label">Vibes</span>
                 </button>
+                
+                <!-- Center Create Button with Brain Glow -->
+                <button id="create-post-btn" class="nav-link create-post-btn" title="Create Vibe" onclick="window.App.showCreatePostModal()">
+                    <span class="brain-glow">🧠</span>
+                </button>
+                
+                <button class="nav-link" data-view="vibestream" title="VibeStream">
+                    <span class="icon">📺</span><span class="label">Live</span>
+                </button>
+                <button class="nav-link" data-view="profile" title="Profile">
+                    <span class="icon">👤</span><span class="label">Profile</span>
+                </button>
+            </div>
+            <!-- Desktop only extra links -->
+            <div class="nav-links desktop-only" style="margin-top:auto">
                 <button class="nav-link" data-view="syncrooms" title="Sync Rooms">
                     <span class="icon">💬</span><span class="label">Sync Rooms</span>
                 </button>
-                <button class="nav-link" data-view="communities" title="Communities">
-                    <span class="icon">👥</span><span class="label">Communities</span>
+                <button class="nav-link" data-view="friends" title="Friends">
+                    <span class="icon">🤝</span><span class="label">Connections</span>
                 </button>
-                <button class="nav-link desktop-only" data-view="search" title="Search">
+                <button class="nav-link" data-view="search" title="Search">
                     <span class="icon">🔍</span><span class="label">Search</span>
                 </button>
                 <button class="nav-link" data-view="notifications" title="Notifications">
@@ -108,10 +123,7 @@
                 <button class="nav-link" data-view="messages" title="Messages">
                     <span class="icon">✉️</span><span class="label">Messages</span>
                 </button>
-                <button class="nav-link" data-view="profile" title="Profile">
-                    <span class="icon">👤</span><span class="label">Profile</span>
-                </button>
-                <button class="nav-link desktop-only" data-view="settings" title="Settings">
+                <button class="nav-link" data-view="settings" title="Settings">
                     <span class="icon">⚙️</span><span class="label">Settings</span>
                 </button>
             </div>
@@ -119,16 +131,6 @@
 
         <!-- Main Content Area -->
         <main id="content-area">
-            <header id="top-bar" class="glass-panel">
-                <div class="search-container">
-                    <input type="text" placeholder="Search vibes, minds, hashtags..." id="global-search">
-                    <span class="search-icon">🔍</span>
-                </div>
-                <div class="top-actions">
-                    <button id="create-post-btn" class="btn-primary"><span>+</span> Post</button>
-                </div>
-            </header>
-
             <div id="view-container">
                 <!-- Views will be injected here -->
             </div>

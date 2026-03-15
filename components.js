@@ -163,6 +163,121 @@ const Components = {
                     </div>
                 </div>` : ''}
             </div>`;
+    },
+
+    // Comment component
+    comment(c) {
+        const reactions = c.reactions || {};
+        return `
+            <div class="comment-card" data-id="${c.id}">
+                <img src="${c.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + c.userId}" 
+                     class="comment-avatar" alt="${c.displayName}">
+                <div class="comment-body">
+                    <div class="comment-header">
+                        <strong>${c.displayName || 'User'}</strong>
+                        <span class="comment-time">${c.timestamp || ''}</span>
+                    </div>
+                    <div class="comment-text">${c.content || ''}</div>
+                    ${c.audioUrl ? `<audio controls src="${c.audioUrl}" style="width:100%;margin:8px 0"></audio>` : ''}
+                    <div class="comment-actions">
+                        <button class="reaction-btn" data-type="like">👍 <span>${reactions.like || 0}</span></button>
+                        <button class="reaction-btn" data-type="heat">🔥 <span>${reactions.heat || 0}</span></button>
+                        <button class="action-btn" onclick="window.App.showReplyModal('${c.id}')">Reply</button>
+                    </div>
+                </div>
+            </div>`;
+    },
+
+    // Comments modal HTML
+    commentsModal(postId, comments = []) {
+        return `
+            <div class="comments-modal">
+                <div class="modal-header">
+                    <h2>Vibe Responses</h2>
+                    <button onclick="window.App.closeModal()" style="background:none;border:none;color:white;font-size:1.5rem;cursor:pointer">✕</button>
+                </div>
+                <div class="comments-list" id="comments-list">
+                    ${comments.length > 0 
+                        ? comments.map(c => Components.comment(c)).join('') 
+                        : '<p class="empty-comments">No responses yet. Be the first!</p>'}
+                </div>
+                <div class="comment-input-area">
+                    <img src="${window.App?.getCurrentUser?.()?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'}" 
+                         class="comment-avatar-input">
+                    <div style="flex:1">
+                        <textarea id="comment-text" placeholder="Add your response..." rows="2"></textarea>
+                        <div class="comment-input-actions">
+                            <label class="btn-secondary" style="cursor:pointer;padding:4px 8px;font-size:0.8rem">
+                                🎤 Audio
+                                <input type="file" accept="audio/*" id="comment-audio" style="display:none">
+                            </label>
+                            <button class="btn-primary" onclick="window.App.submitComment('${postId}')">Respond</button>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+    },
+
+    // Friend card component
+    friendCard(friend, isPending = false) {
+        const friendId = friend.friendId || friend.requestId;
+        return `
+            <div class="friend-card glass-panel" data-id="${friendId}">
+                <img src="${friend.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + friendId}" 
+                     class="friend-avatar" alt="${friend.name || friend.username}">
+                <div class="friend-info">
+                    <strong>${friend.name || friend.username || 'User'}</strong>
+                    <p class="text-dim">@${friend.username || 'user'}</p>
+                </div>
+                <div class="friend-actions">
+                    ${isPending 
+                        ? `<button class="btn-primary btn-small" onclick="window.App.acceptFriend('${friend.requestId}')">Accept</button>
+                           <button class="btn-secondary btn-small" onclick="window.App.rejectFriend('${friend.requestId}')">Decline</button>`
+                        : `<button class="btn-secondary btn-small" onclick="window.App.unfriend('${friendId}')">Remove</button>
+                           <button class="btn-primary btn-small" onclick="window.App.startMessage('${friendId}')">Message</button>
+                           <button class="btn-primary btn-small" onclick="window.App.navigateToProfile('${friendId}')">View</button>`
+                    }
+                </div>
+            </div>`;
+    },
+
+    // User search result card (for adding friends)
+    userSearchCard(user) {
+        return `
+            <div class="friend-card glass-panel" data-id="${user.id}">
+                <img src="${user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.id}" 
+                     class="friend-avatar" alt="${user.name || user.username}">
+                <div class="friend-info">
+                    <strong>${user.name || user.username || 'User'}</strong>
+                    <p class="text-dim">@${user.username || 'user'}</p>
+                </div>
+                <div class="friend-actions">
+                    <button class="btn-primary btn-small" onclick="window.App.sendFriendRequest('${user.id}')">Add Friend</button>
+                </div>
+            </div>`;
+    },
+
+    // Top Eight component
+    topEight(users) {
+        const emptySlots = 8 - users.length;
+        return `
+            <div class="top-eight glass-panel">
+                <h3>Top Eight</h3>
+                <div class="top-eight-grid">
+                    ${users.map(u => `
+                        <div class="top-eight-slot filled" onclick="window.App.navigateToProfile('${u.id}')">
+                            <img src="${u.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + u.id}" 
+                                 alt="${u.username}">
+                            <span class="top-eight-name">${u.username}</span>
+                        </div>
+                    `).join('')}
+                    ${Array(emptySlots).fill(0).map(() => `
+                        <div class="top-eight-slot empty">
+                            <span>+</span>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>`;
     }
 };
 
