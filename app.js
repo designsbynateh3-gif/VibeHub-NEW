@@ -780,12 +780,14 @@ class VibeApp {
             return;
         }
 
+        console.log('Creating post with userId:', State.user.id, 'username:', State.user.username);
+
         const submitBtn = document.getElementById('submit-post-btn');
         if (submitBtn) submitBtn.disabled = true;
         this.showToast('Broadcasting vibe...');
 
         try {
-            await this.services.data.addPost({
+            const result = await this.services.data.addPost({
                 userId: State.user.id,
                 handle: State.user.username,
                 content: text || '',
@@ -793,10 +795,12 @@ class VibeApp {
                 tags: []
             });
 
+            console.log('Post created successfully:', result);
             this.closeModal();
             this.showToast('Vibe broadcast! ✨');
             this.navigate('home');
         } catch (err) {
+            console.error('Post failed:', err);
             this.showToast('Post failed: ' + err.message);
             if (submitBtn) submitBtn.disabled = false;
         }

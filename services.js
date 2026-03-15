@@ -181,13 +181,17 @@ export class AuthService {
 export class DataService {
 
     async addPost(postObj) {
+        console.log('=== ADDING POST ===');
+        console.log('userId:', postObj.userId);
+        console.log('handle:', postObj.handle);
+        console.log('content:', postObj.content);
+        
         try {
             let mediaUrl = null;
             let mediaType = 'none';
 
             if (postObj.mediaFile) {
                 const fileExt = postObj.mediaFile.name.split('.').pop().toLowerCase();
-                // FIXED: Unique file path prevents collisions and wrong-image bugs
                 const filePath = `posts/${postObj.userId}/${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${fileExt}`;
 
                 const { error: uploadError } = await supabaseClient.storage
@@ -217,6 +221,8 @@ export class DataService {
                 .select(`*, users (id, username, name, avatar_url, verified)`)
                 .single();
 
+            console.log('Insert result:', postData, 'error:', postError);
+            
             if (postError) throw postError;
             return this.formatPost(postData);
         } catch (error) {
@@ -237,22 +243,23 @@ export class DataService {
         return data || [];
     }
     
-    async getPosts(tab = 'all', communityId = null, limit = 20, offset = 0) {
+    async getPosts(tab = 'all', communityId = null, limit = 50, offset = 0) {
         try {
-            // Debug: Get current user
-            const { data: { user } } = await supabaseClient.auth.getUser();
-            console.log('Current user:', user?.id);
-
-            // First, get ALL raw posts without filter
-            const { data: allPosts } = await supabaseClient
+            // FIRST: Get ALL raw posts - no filters, no joins
+            const { data: allRawPosts } = await supabaseClient
                 .from('posts')
-                .select('id, user_id, text')
+                .select('id, user_id, text, created_at')
                 .order('created_at', { ascending: false })
-                .limit(50);
+                .limit(100);
             
-            console.log('ALL raw posts in DB:', allPosts?.map(p => ({ id: p.id, userId: p.user_id, text: p.text?.substring(0, 20) })));
+            console.log('=== ALL RAW POSTS IN DATABASE ===');
+            console.log('Total posts:', allRawPosts?.length || 0);
+            allRawPosts?.forEach((p, i) => {
+                console.log(`${i+1}. userId: ${p.user_id}, text: "${p.text?.substring(0,40)}...", created: ${p.created_at}`);
+            });
+            console.log('==================================');
 
-            // Now get posts with user join
+            // Now try with join
             let query = supabaseClient
                 .from('posts')
                 .select(`*, users (id, username, name, avatar_url, verified, role)`)
@@ -260,28 +267,31 @@ export class DataService {
                 .range(offset, offset + limit - 1);
 
             const { data: posts, error } = await query;
-            console.log('Posts with join - count:', posts?.length);
             
             if (error) {
-                console.error('Supabase error getting posts:', error);
-                throw error;
+                console.error('Error with joined query:', error);
+                // Fall back to raw posts without join
+                const fallbackPosts = allRawPosts?.map(p => ({
+                    id: p.id,
+                    userId: p.user_id,
+                    displayName: 'Unknown User',
+                    handle: 'user',
+                    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + p.user_id,
+                    content: p.text,
+                    media: null,
+                    type: 'none',
+                    reactions: {},
+                    timestamp: new Date(p.created_at).toLocaleDateString(),
+                })) || [];
+                return fallbackPosts;
             }
 
             if (!posts || posts.length === 0) {
-                console.log('No posts returned at all');
                 return [];
             }
             
-            console.log('Sample post users:', posts.slice(0, 3).map(p => ({ 
-                postId: p.id, 
-                userId: p.user_id, 
-                username: p.users?.username,
-                linkedUser: p.users?.name
-            })));
-            
             // Filter out posts without valid user link
             const validPosts = posts.filter(p => p.users && p.users.id);
-            console.log('Valid posts after filtering:', validPosts.length);
             
             return validPosts.map(post => this.formatPost(post));
         } catch (error) {
