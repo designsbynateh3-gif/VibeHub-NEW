@@ -243,14 +243,24 @@ export class DataService {
             const { data: { user } } = await supabaseClient.auth.getUser();
             console.log('Current user:', user?.id);
 
+            // First, get ALL raw posts without filter
+            const { data: allPosts } = await supabaseClient
+                .from('posts')
+                .select('id, user_id, text')
+                .order('created_at', { ascending: false })
+                .limit(50);
+            
+            console.log('ALL raw posts in DB:', allPosts?.map(p => ({ id: p.id, userId: p.user_id, text: p.text?.substring(0, 20) })));
+
+            // Now get posts with user join
             let query = supabaseClient
                 .from('posts')
                 .select(`*, users (id, username, name, avatar_url, verified, role)`)
                 .order('created_at', { ascending: false })
                 .range(offset, offset + limit - 1);
 
-            const { data: posts, error, count } = await query;
-            console.log('Posts with join - count:', count, 'data length:', posts?.length);
+            const { data: posts, error } = await query;
+            console.log('Posts with join - count:', posts?.length);
             
             if (error) {
                 console.error('Supabase error getting posts:', error);
@@ -262,10 +272,11 @@ export class DataService {
                 return [];
             }
             
-            console.log('Sample post users:', posts.slice(0, 2).map(p => ({ 
+            console.log('Sample post users:', posts.slice(0, 3).map(p => ({ 
                 postId: p.id, 
                 userId: p.user_id, 
-                linkedUser: p.users 
+                username: p.users?.username,
+                linkedUser: p.users?.name
             })));
             
             // Filter out posts without valid user link
