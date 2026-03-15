@@ -215,6 +215,9 @@ class VibeApp {
             switch (view) {
                 case 'home': {
                     const posts = await this.services.data.getPosts();
+                    console.log('Rendering home with', posts?.length || 0, 'posts');
+                    // Small delay to ensure DOM is ready
+                    await new Promise(r => setTimeout(r, 50));
                     container.innerHTML = this.getHomeHTML(posts);
                     this.attachPostReactionEvents();
                     break;

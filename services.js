@@ -239,14 +239,10 @@ export class DataService {
                 throw error;
             }
 
-            // Debug: log what we got
-            console.log('Got posts:', posts?.length || 0);
-
             if (!posts) return [];
             
-            // Filter out posts without valid user link (for safety)
+            // Filter out posts without valid user link
             const validPosts = posts.filter(p => p.users && p.users.id);
-            console.log('Valid posts with users:', validPosts.length);
             
             return validPosts.map(post => this.formatPost(post));
         } catch (error) {
