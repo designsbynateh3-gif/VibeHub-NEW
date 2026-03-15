@@ -225,24 +225,52 @@ export class DataService {
         }
     }
 
+    async getPostsRaw(limit = 20) {
+        // Debug: Get raw posts without join
+        const { data, error, count } = await supabaseClient
+            .from('posts')
+            .select('*', { count: 'exact' })
+            .order('created_at', { ascending: false })
+            .limit(limit);
+        
+        console.log('Raw posts (no join):', count, data?.map(p => ({ id: p.id, user_id: p.user_id, text: p.text?.substring(0, 30) })));
+        return data || [];
+    }
+    
     async getPosts(tab = 'all', communityId = null, limit = 20, offset = 0) {
         try {
+            // Debug: Get current user
+            const { data: { user } } = await supabaseClient.auth.getUser();
+            console.log('Current user:', user?.id);
+
             let query = supabaseClient
                 .from('posts')
                 .select(`*, users (id, username, name, avatar_url, verified, role)`)
                 .order('created_at', { ascending: false })
                 .range(offset, offset + limit - 1);
 
-            const { data: posts, error } = await query;
+            const { data: posts, error, count } = await query;
+            console.log('Posts with join - count:', count, 'data length:', posts?.length);
+            
             if (error) {
                 console.error('Supabase error getting posts:', error);
                 throw error;
             }
 
-            if (!posts) return [];
+            if (!posts || posts.length === 0) {
+                console.log('No posts returned at all');
+                return [];
+            }
+            
+            console.log('Sample post users:', posts.slice(0, 2).map(p => ({ 
+                postId: p.id, 
+                userId: p.user_id, 
+                linkedUser: p.users 
+            })));
             
             // Filter out posts without valid user link
             const validPosts = posts.filter(p => p.users && p.users.id);
+            console.log('Valid posts after filtering:', validPosts.length);
             
             return validPosts.map(post => this.formatPost(post));
         } catch (error) {
@@ -308,12 +336,16 @@ export class DataService {
 
     async getCommunities() {
         try {
+            // First try with join, if that fails, get raw
             const { data: communities, error } = await supabaseClient
                 .from('channels')
                 .select('*')
                 .order('name');
 
-            if (error) throw error;
+            if (error) {
+                console.error('Error getting communities:', error);
+                return [];
+            }
             return communities || [];
         } catch (error) {
             console.error('Error getting communities:', error);

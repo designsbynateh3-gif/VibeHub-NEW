@@ -215,7 +215,8 @@ class VibeApp {
             switch (view) {
                 case 'home': {
                     const posts = await this.services.data.getPosts();
-                    console.log('Rendering home with', posts?.length || 0, 'posts');
+                    console.log('Home view - received posts:', posts?.length || 0);
+                    console.log('Sample post data:', posts?.[0]);
                     // Small delay to ensure DOM is ready
                     await new Promise(r => setTimeout(r, 50));
                     container.innerHTML = this.getHomeHTML(posts);
@@ -441,20 +442,32 @@ class VibeApp {
     }
 
     getHomeHTML(posts) {
+        console.log('getHomeHTML called with posts:', posts?.length || 0);
+        console.log('First post:', posts?.[0]);
+        
+        if (!posts || posts.length === 0) {
+            return `
+                <div class="view-header animate-fade">
+                    <h1 class="view-title">The Pulse</h1>
+                    <p class="text-dim">Connect minds. Share vibes. Elevate consciousness.</p>
+                </div>
+                <div class="empty-state">
+                    <span style="font-size:3rem">🌌</span>
+                    <p>No vibes detected in your stream.</p>
+                    <button class="btn-primary" onclick="window.App.showCreatePostModal()">Be the first to post</button>
+                </div>`;
+        }
+        
+        const postsHTML = posts.map(p => Components.post(p)).join('');
+        console.log('Generated posts HTML length:', postsHTML.length);
+        
         return `
             <div class="view-header animate-fade">
                 <h1 class="view-title">The Pulse</h1>
                 <p class="text-dim">Connect minds. Share vibes. Elevate consciousness.</p>
             </div>
             <div id="post-feed">
-                ${posts && posts.length > 0
-                    ? posts.map(p => Components.post(p)).join('')
-                    : `<div class="empty-state">
-                           <span style="font-size:3rem">🌌</span>
-                           <p>No vibes detected in your stream.</p>
-                           <button class="btn-primary" onclick="window.App.showCreatePostModal()">Be the first to post</button>
-                       </div>`
-                }
+                ${postsHTML}
             </div>`;
     }
 
