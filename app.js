@@ -360,11 +360,11 @@ class VibeApp {
             <div class="communities-grid">
                 ${communities && communities.length > 0
                     ? communities.map(c => `
-                        <div class="community-card glass-panel animate-slide-up">
-                            <div class="community-icon">👥</div>
+                        <div class="community-card glass-panel animate-slide-up" onclick="window.App.openCommunity('${c.id}')">
+                            <div class="community-icon">${c.emoji_banner || '👥'}</div>
                             <h3>${c.name || 'Unnamed Channel'}</h3>
                             <p>${c.description || 'A space for minds to align.'}</p>
-                            <button class="btn-primary" onclick="window.App.showToast('Joining ${c.name}...')">Join Channel</button>
+                            <span class="community-category">${c.category || 'General'}</span>
                         </div>`).join('')
                     : `<div class="empty-state">
                            <span style="font-size:3rem">👥</span>
@@ -372,6 +372,116 @@ class VibeApp {
                        </div>`
                 }
             </div>`;
+    }
+
+    async openCommunity(communityId) {
+        const container = document.getElementById('view-container');
+        if (!container) return;
+
+        container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+
+        try {
+            const community = await this.services.data.getCommunityDetails(communityId);
+            if (!community) {
+                container.innerHTML = '<div class="empty-state"><p>Community not found.</p></div>';
+                return;
+            }
+
+            const isMember = await this.services.data.isCommunityMember(communityId, State.user?.id);
+            
+            container.innerHTML = this.getCommunityDetailHTML(community, isMember);
+            this.attachCommunityEvents(communityId);
+        } catch (err) {
+            container.innerHTML = '<div class="empty-state"><p>Could not load community.</p></div>';
+        }
+    }
+
+    getCommunityDetailHTML(community, isMember) {
+        const postsHTML = community.posts?.length > 0
+            ? community.posts.map(p => `
+                <div class="post-card glass-panel">
+                    <div class="post-header">
+                        <img src="${p.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + p.user_id}" class="post-avatar">
+                        <div>
+                            <strong>${p.user?.name || p.user?.username || 'User'}</strong>
+                            <span class="text-dim">@${p.user?.username || 'user'}</span>
+                        </div>
+                    </div>
+                    <p class="post-content">${p.content}</p>
+                </div>
+            `).join('')
+            : '<div class="empty-state"><p>No posts yet. Be the first to post!</p></div>';
+
+        return `
+            <div class="view-header animate-fade">
+                <button class="btn-secondary" onclick="window.App.navigate('communities')" style="margin-bottom:10px">← Back</button>
+                <div class="community-header-main">
+                    <span class="community-icon-large">${community.emoji_banner || '👥'}</span>
+                    <div>
+                        <h1 class="view-title">${community.name}</h1>
+                        <p class="text-dim">${community.description || ''}</p>
+                        <span class="community-category">${community.category || 'General'}</span>
+                        <span class="text-dim" style="margin-left:10px">${community.memberCount || 0} members</span>
+                    </div>
+                </div>
+                ${isMember 
+                    ? `<button class="btn-secondary" onclick="window.App.leaveCommunity('${community.id}')">Leave</button>`
+                    : `<button class="btn-primary" onclick="window.App.joinCommunity('${community.id}')">Join Community</button>`
+                }
+            </div>
+            ${isMember ? `
+                <div class="post-composer glass-panel" style="margin-bottom:20px;padding:15px">
+                    <textarea id="community-post-input" placeholder="Post to ${community.name}..." rows="3" style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:12px;color:var(--text-primary);resize:none"></textarea>
+                    <button class="btn-primary" onclick="window.App.postToCommunity('${community.id}')" style="margin-top:10px">Post</button>
+                </div>
+            ` : '<div class="glass-panel" style="padding:20px;text-align:center;margin-bottom:20px"><p>Join this community to post and interact!</p></div>'}
+            <div class="community-posts">
+                ${postsHTML}
+            </div>`;
+    }
+
+    attachCommunityEvents(communityId) {
+        // Events handled via onclick
+    }
+
+    async joinCommunity(communityId) {
+        try {
+            await this.services.data.joinCommunity(communityId, State.user.id);
+            this.showToast('Welcome to the community! 🎉');
+            await this.openCommunity(communityId);
+        } catch (err) {
+            this.showToast('Could not join: ' + err.message);
+        }
+    }
+
+    async leaveCommunity(communityId) {
+        if (!confirm('Leave this community?')) return;
+        try {
+            await this.services.data.leaveCommunity(communityId, State.user.id);
+            this.showToast('You left the community.');
+            this.navigate('communities');
+        } catch (err) {
+            this.showToast('Could not leave: ' + err.message);
+        }
+    }
+
+    async postToCommunity(communityId) {
+        const input = document.getElementById('community-post-input');
+        const content = input?.value?.trim();
+        
+        if (!content) {
+            this.showToast('Write something first!');
+            return;
+        }
+
+        try {
+            await this.services.data.postToCommunity(communityId, State.user.id, content);
+            input.value = '';
+            this.showToast('Posted to community! ✨');
+            await this.openCommunity(communityId);
+        } catch (err) {
+            this.showToast('Could not post: ' + err.message);
+        }
     }
 
     getSearchHTML() {

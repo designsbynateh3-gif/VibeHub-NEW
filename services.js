@@ -340,6 +340,104 @@ export class DataService {
         }
     }
 
+    async getCommunityDetails(communityId) {
+        try {
+            const { data: community, error } = await supabaseClient
+                .from('channels')
+                .select('*')
+                .eq('id', communityId)
+                .single();
+
+            if (error) throw error;
+
+            const { data: members } = await supabaseClient
+                .from('community_members')
+                .select('*, user:user_id(id, username, name, avatar_url)')
+                .eq('community_id', communityId);
+
+            const { data: posts } = await supabaseClient
+                .from('community_posts')
+                .select('*, user:user_id(id, username, name, avatar_url)')
+                .eq('community_id', communityId)
+                .order('created_at', { ascending: false });
+
+            return {
+                ...community,
+                memberCount: members?.length || 0,
+                members: members || [],
+                posts: posts || []
+            };
+        } catch (error) {
+            console.error('Error getting community details:', error);
+            return null;
+        }
+    }
+
+    async joinCommunity(communityId, userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('community_members')
+                .insert({ community_id: communityId, user_id: userId });
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error joining community:', error);
+            throw error;
+        }
+    }
+
+    async leaveCommunity(communityId, userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('community_members')
+                .delete()
+                .eq('community_id', communityId)
+                .eq('user_id', userId);
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error leaving community:', error);
+            throw error;
+        }
+    }
+
+    async isCommunityMember(communityId, userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('community_members')
+                .select('id')
+                .eq('community_id', communityId)
+                .eq('user_id', userId)
+                .single();
+
+            return !!data;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    async postToCommunity(communityId, userId, content) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('community_posts')
+                .insert({
+                    community_id: communityId,
+                    user_id: userId,
+                    content
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error posting to community:', error);
+            throw error;
+        }
+    }
+
     async getMarketplace() {
         try {
             const { data: marketplace, error } = await supabaseClient
