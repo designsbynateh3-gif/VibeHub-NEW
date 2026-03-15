@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -29,7 +29,8 @@ class VibeApp {
             chat: new ChatService(),
             admin: new AdminService(),
             friends: new FriendsService(),
-            messaging: new MessagingService()
+            messaging: new MessagingService(),
+            notifications: new NotificationsService()
         };
         this.init();
     }
@@ -251,8 +252,9 @@ class VibeApp {
                     break;
                 }
                 case 'notifications': {
-                    // FIXED: was falling to default for all users
-                    container.innerHTML = this.getNotificationsHTML();
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    const notifications = await this.services.notifications.getNotifications(State.user.id);
+                    container.innerHTML = this.getNotificationsHTML(notifications);
                     break;
                 }
                 case 'messages': {
@@ -499,18 +501,76 @@ class VibeApp {
             </div>`;
     }
 
-    getNotificationsHTML() {
+    getNotificationsHTML(notifications = []) {
+        const notificationsList = notifications.length > 0
+            ? notifications.map(n => `
+                <div class="notification-item ${n.is_read ? '' : 'unread'}" data-id="${n.id}">
+                    <div class="notification-icon">${this.getNotificationIcon(n.type)}</div>
+                    <div class="notification-content">
+                        <strong>${n.title}</strong>
+                        <p>${n.message || ''}</p>
+                        <span class="notification-time">${this.formatTimeAgo(n.created_at)}</span>
+                    </div>
+                    <button class="notification-dismiss" onclick="window.App.dismissNotification('${n.id}')">✕</button>
+                </div>
+            `).join('')
+            : `<div class="empty-state">
+                <span style="font-size:3rem">🔔</span>
+                <p>No new signals detected.</p>
+               </div>`;
+
         return `
             <div class="view-header animate-fade">
                 <h1 class="view-title">Alerts</h1>
                 <p class="text-dim">Signals from the neural network.</p>
+                ${notifications.some(n => !n.is_read) ? '<button class="btn-secondary" onclick="window.App.markAllNotificationsRead()">Mark All Read</button>' : ''}
             </div>
             <div class="notifications-list">
-                <div class="empty-state">
-                    <span style="font-size:3rem">🔔</span>
-                    <p>No new signals detected.</p>
-                </div>
+                ${notificationsList}
             </div>`;
+    }
+
+    getNotificationIcon(type) {
+        const icons = {
+            friend_request: '🤝',
+            friend_accepted: '✨',
+            comment: '💬',
+            message: '✉️',
+            like: '❤️',
+            mention: '@'
+        };
+        return icons[type] || '🔔';
+    }
+
+    async dismissNotification(notificationId) {
+        try {
+            await this.services.notifications.markAsRead(notificationId, State.user.id);
+            this.navigate('notifications');
+        } catch (err) {
+            console.error('Error dismissing notification:', err);
+        }
+    }
+
+    async markAllNotificationsRead() {
+        try {
+            await this.services.notifications.markAllAsRead(State.user.id);
+            this.showToast('All notifications marked as read');
+            this.navigate('notifications');
+        } catch (err) {
+            console.error('Error marking all as read:', err);
+        }
+    }
+
+    formatTimeAgo(dateStr) {
+        const date = new Date(dateStr);
+        const now = new Date();
+        const diff = now - date;
+        
+        if (diff < 60000) return 'Just now';
+        if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+        if (diff < 86400000) return Math.floor(diff / 3600000) + 'h ago';
+        if (diff < 604800000) return Math.floor(diff / 86400000) + 'd ago';
+        return date.toLocaleDateString();
     }
 
     getMessagesHTML(conversations = []) {

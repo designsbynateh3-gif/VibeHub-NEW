@@ -1193,3 +1193,154 @@ export class MessagingService {
         }
     }
 }
+
+// --- NOTIFICATIONS SERVICE ---
+export class NotificationsService {
+    constructor() {}
+
+    async getNotifications(userId, limit = 50) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('notifications')
+                .select('*')
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting notifications:', error);
+            return [];
+        }
+    }
+
+    async getUnreadCount(userId) {
+        try {
+            const { count, error } = await supabaseClient
+                .from('notifications')
+                .select('*', { count: 'exact', head: true })
+                .eq('user_id', userId)
+                .eq('is_read', false);
+
+            if (error) throw error;
+            return count || 0;
+        } catch (error) {
+            console.error('Error getting unread count:', error);
+            return 0;
+        }
+    }
+
+    async createNotification(userId, type, title, message, referenceId = null, referenceType = null) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('notifications')
+                .insert({
+                    user_id: userId,
+                    type,
+                    title,
+                    message,
+                    reference_id: referenceId,
+                    reference_type: referenceType
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error creating notification:', error);
+            throw error;
+        }
+    }
+
+    async markAsRead(notificationId, userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('notifications')
+                .update({ is_read: true })
+                .eq('id', notificationId)
+                .eq('user_id', userId);
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error marking notification as read:', error);
+            throw error;
+        }
+    }
+
+    async markAllAsRead(userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('notifications')
+                .update({ is_read: true })
+                .eq('user_id', userId)
+                .eq('is_read', false);
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error marking all as read:', error);
+            throw error;
+        }
+    }
+
+    async deleteNotification(notificationId, userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('notifications')
+                .delete()
+                .eq('id', notificationId)
+                .eq('user_id', userId);
+
+            if (error) throw error;
+            return { success: true };
+        } catch (error) {
+            console.error('Error deleting notification:', error);
+            throw error;
+        }
+    }
+
+    async notifyFriendRequest(senderId, recipientId, senderName) {
+        await this.createNotification(
+            recipientId,
+            'friend_request',
+            'New Friend Request',
+            `${senderName} sent you a friend request`,
+            senderId,
+            'friend'
+        );
+    }
+
+    async notifyFriendAccepted(userId, friendName) {
+        await this.createNotification(
+            userId,
+            'friend_accepted',
+            'Friend Request Accepted',
+            `${friendName} accepted your friend request`
+        );
+    }
+
+    async notifyComment(postId, postOwnerId, commenterName, postContent) {
+        await this.createNotification(
+            postOwnerId,
+            'comment',
+            'New Comment',
+            `${commenterName} commented on your post: "${postContent.substring(0, 50)}..."`,
+            postId,
+            'post'
+        );
+    }
+
+    async notifyMessage(senderId, recipientId, senderName) {
+        await this.createNotification(
+            recipientId,
+            'message',
+            'New Message',
+            `${senderName} sent you a message`,
+            senderId,
+            'conversation'
+        );
+    }
+}
