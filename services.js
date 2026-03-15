@@ -234,11 +234,21 @@ export class DataService {
                 .range(offset, offset + limit - 1);
 
             const { data: posts, error } = await query;
-            if (error) throw error;
+            if (error) {
+                console.error('Supabase error getting posts:', error);
+                throw error;
+            }
 
-            // FIXED: Guard against null response (can happen with RLS misconfiguration)
+            // Debug: log what we got
+            console.log('Got posts:', posts?.length || 0);
+
             if (!posts) return [];
-            return posts.map(post => this.formatPost(post));
+            
+            // Filter out posts without valid user link (for safety)
+            const validPosts = posts.filter(p => p.users && p.users.id);
+            console.log('Valid posts with users:', validPosts.length);
+            
+            return validPosts.map(post => this.formatPost(post));
         } catch (error) {
             console.error('Error getting posts:', error);
             throw error;
