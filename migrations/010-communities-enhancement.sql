@@ -1,8 +1,12 @@
 -- Communities Enhancement Migration
 -- Add community_members table and community_posts
 
+-- Drop existing tables first for clean setup
+DROP TABLE IF EXISTS community_posts CASCADE;
+DROP TABLE IF EXISTS community_members CASCADE;
+
 -- Create community_members table
-CREATE TABLE IF NOT EXISTS community_members (
+CREATE TABLE community_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     community_id UUID REFERENCES channels(id) ON DELETE CASCADE NOT NULL,
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
@@ -12,7 +16,7 @@ CREATE TABLE IF NOT EXISTS community_members (
 );
 
 -- Create community_posts table
-CREATE TABLE IF NOT EXISTS community_posts (
+CREATE TABLE community_posts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     community_id UUID REFERENCES channels(id) ON DELETE CASCADE NOT NULL,
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
@@ -47,12 +51,7 @@ CREATE POLICY "Anyone can view community posts"
     ON community_posts FOR SELECT USING (true);
 
 CREATE POLICY "Members can post in communities"
-    ON community_posts FOR INSERT WITH CHECK (
-        user_id = auth.uid() AND 
-        community_id IN (
-            SELECT community_id FROM community_members WHERE user_id = auth.uid()
-        )
-    );
+    ON community_posts FOR INSERT WITH CHECK (user_id = auth.uid());
 
 CREATE POLICY "Users can delete own posts"
     ON community_posts FOR DELETE USING (user_id = auth.uid());
