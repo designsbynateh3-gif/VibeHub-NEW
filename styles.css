@@ -781,6 +781,80 @@ body {
     }
 }
 
+/* --- Vibe Out Floating Action Button --- */
+.vibe-out-fab {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    border: none;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    box-shadow: 0 0 25px var(--primary-purple-glow), 0 0 50px var(--primary-orange-glow);
+    z-index: 1000;
+    transition: all 0.3s ease;
+    animation: vibeOutPulse 2s ease-in-out infinite;
+}
+
+.vibe-out-fab:hover {
+    transform: scale(1.15);
+    box-shadow: 0 0 40px var(--primary-purple-glow), 0 0 70px var(--primary-orange-glow);
+}
+
+.vibe-text, .out-text {
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: white;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+}
+
+.brain-icon {
+    font-size: 1.8rem;
+    filter: drop-shadow(0 0 8px var(--primary-purple)) drop-shadow(0 0 16px var(--primary-orange));
+    animation: brainBounce 1.5s ease-in-out infinite;
+}
+
+@keyframes vibeOutPulse {
+    0%, 100% {
+        box-shadow: 0 0 25px var(--primary-purple-glow), 0 0 50px var(--primary-orange-glow);
+    }
+    50% {
+        box-shadow: 0 0 40px var(--primary-purple-glow), 0 0 70px var(--primary-orange-glow);
+    }
+}
+
+@keyframes brainBounce {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+    50% {
+        transform: translateY(-3px) scale(1.1);
+    }
+}
+
+/* Mobile: Center the FAB */
+@media (max-width: 900px) {
+    .vibe-out-fab {
+        bottom: 100px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+    }
+    
+    .vibe-out-fab:hover {
+        transform: translateX(-50%) scale(1.15);
+    }
+}
+
 .badge {
     position: absolute;
     right: 15px;

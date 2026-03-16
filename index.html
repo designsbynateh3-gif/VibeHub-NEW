@@ -92,12 +92,6 @@
                 <button class="nav-link" data-view="communities" title="Communities">
                     <span class="icon">👥</span><span class="label">Vibes</span>
                 </button>
-                
-                <!-- Center Create Button with Brain Glow -->
-                <button id="create-post-btn" class="nav-link create-post-btn" title="Create Vibe" onclick="window.App.showCreatePostModal()">
-                    <span class="brain-glow">🧠</span>
-                </button>
-                
                 <button class="nav-link" data-view="vibestream" title="VibeStream">
                     <span class="icon">📺</span><span class="label">Live</span>
                 </button>
@@ -135,6 +129,13 @@
                 <!-- Views will be injected here -->
             </div>
         </main>
+
+        <!-- Floating Vibe Out Button -->
+        <button id="vibe-out-btn" class="vibe-out-fab" onclick="window.App.showCreatePostModal()">
+            <span class="vibe-text">Vibe</span>
+            <span class="brain-icon">🧠</span>
+            <span class="out-text">Out</span>
+        </button>
 
         <!-- Admin Entry (Hidden/Small in Footer area) -->
         <footer id="app-footer">

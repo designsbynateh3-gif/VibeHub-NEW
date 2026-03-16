@@ -733,7 +733,8 @@ export class ChatService {
                     description: description || '',
                     privacy: privacy || 'public',
                     owner_id: ownerId,
-                    expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+                    max_participants: 125,
+                    expires_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString()
                 })
                 .select()
                 .single();
