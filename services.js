@@ -724,6 +724,28 @@ export class ChatService {
         }
     }
 
+    async createSyncRoom({ name, description, privacy, ownerId }) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('sync_spaces')
+                .insert({
+                    name,
+                    description: description || '',
+                    privacy: privacy || 'public',
+                    owner_id: ownerId,
+                    expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error creating sync room:', error);
+            throw error;
+        }
+    }
+
     async getMessages(userId, partnerId = null) {
         try {
             let query = supabaseClient

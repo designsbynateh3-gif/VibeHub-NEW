@@ -321,8 +321,13 @@ class VibeApp {
     getVibeStreamHTML(videos) {
         return `
             <div class="view-header animate-fade">
-                <h1 class="view-title">VibeStream</h1>
-                <p class="text-dim">Live neural broadcasts from the collective.</p>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                    <div>
+                        <h1 class="view-title">VibeStream</h1>
+                        <p class="text-dim">Live neural broadcasts from the collective.</p>
+                    </div>
+                    <button class="btn-primary" onclick="window.App.showToast('Live streaming coming soon!')">📡 Start Stream</button>
+                </div>
             </div>
             <div class="video-feed">
                 ${videos && videos.length > 0
@@ -330,6 +335,7 @@ class VibeApp {
                     : `<div class="empty-state">
                            <span style="font-size:3rem">📺</span>
                            <p>No streams active in the Pulse right now.</p>
+                           <p class="text-dim">Be the first to go live!</p>
                        </div>`
                 }
             </div>`;
@@ -339,8 +345,13 @@ class VibeApp {
     getSyncRoomsHTML(rooms) {
         return `
             <div class="view-header animate-fade">
-                <h1 class="view-title">Sync Rooms</h1>
-                <p class="text-dim">Real-time neural convergence spaces.</p>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                    <div>
+                        <h1 class="view-title">Sync Rooms</h1>
+                        <p class="text-dim">Real-time neural convergence spaces.</p>
+                    </div>
+                    <button class="btn-primary" onclick="window.App.showCreateSyncRoomModal()">+ Create Room</button>
+                </div>
             </div>
             <div class="rooms-grid">
                 ${rooms && rooms.length > 0
@@ -351,6 +362,55 @@ class VibeApp {
                        </div>`
                 }
             </div>`;
+    }
+
+    showCreateSyncRoomModal() {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        content.innerHTML = `
+            <div class="modal-header">
+                <h2>Create Sync Room</h2>
+                <button onclick="window.App.closeModal()" style="background:none;border:none;color:var(--text-primary);font-size:1.5rem;cursor:pointer">✕</button>
+            </div>
+            <div style="padding:20px">
+                <input type="text" id="sync-room-name" class="login-input" placeholder="Room name" style="margin-bottom:15px;width:100%">
+                <textarea id="sync-room-desc" class="login-input" placeholder="Description (optional)" rows="3" style="margin-bottom:15px;width:100%;resize:none"></textarea>
+                <select id="sync-room-privacy" class="login-input" style="margin-bottom:15px;width:100%">
+                    <option value="public">🌍 Public - Anyone can join</option>
+                    <option value="friends">🤝 Friends Only</option>
+                    <option value="private">🔒 Private - Invite only</option>
+                </select>
+                <button class="btn-primary" onclick="window.App.createSyncRoom()" style="width:100%">Create Room</button>
+            </div>`;
+
+        modal.classList.remove('hidden');
+    }
+
+    async createSyncRoom() {
+        const name = document.getElementById('sync-room-name')?.value?.trim();
+        const description = document.getElementById('sync-room-desc')?.value?.trim();
+        const privacy = document.getElementById('sync-room-privacy')?.value;
+
+        if (!name) {
+            this.showToast('Please enter a room name');
+            return;
+        }
+
+        try {
+            await this.services.chat.createSyncRoom({
+                name,
+                description,
+                privacy,
+                ownerId: State.user.id
+            });
+            this.closeModal();
+            this.showToast('Room created! 🎉');
+            this.navigate('syncrooms');
+        } catch (err) {
+            this.showToast('Could not create room: ' + err.message);
+        }
     }
 
     getCommunitiesHTML(communities) {
