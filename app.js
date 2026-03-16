@@ -1541,11 +1541,13 @@ class VibeApp {
     async submitComment(postId) {
         const textEl = document.getElementById('comment-text');
         const audioEl = document.getElementById('comment-audio');
+        const videoEl = document.getElementById('comment-video');
         const text = textEl?.value?.trim();
         const audioFile = audioEl?.files[0];
+        const videoFile = videoEl?.files[0];
 
-        if (!text && !audioFile) {
-            this.showToast('Add a message or audio!');
+        if (!text && !audioFile && !videoFile) {
+            this.showToast('Add a message, audio, or video!');
             return;
         }
 
@@ -1555,11 +1557,13 @@ class VibeApp {
         }
 
         try {
-            await this.services.data.addComment(postId, State.user.id, text || '', audioFile || null);
+            const mediaFile = audioFile || videoFile;
+            await this.services.data.addComment(postId, State.user.id, text || '', mediaFile || null);
             this.showToast('Response added! ✨');
             this.loadComments(postId);
             textEl.value = '';
             if (audioEl) audioEl.value = '';
+            if (videoEl) videoEl.value = '';
         } catch (err) {
             console.error('Error adding comment:', err);
             this.showToast('Could not add response: ' + err.message);

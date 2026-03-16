@@ -243,6 +243,10 @@ const Components = {
                                 🎤 Audio
                                 <input type="file" accept="audio/*" id="comment-audio" style="display:none">
                             </label>
+                            <label class="btn-secondary" style="cursor:pointer;padding:4px 8px;font-size:0.8rem">
+                                📹 Video
+                                <input type="file" accept="video/*" id="comment-video" style="display:none">
+                            </label>
                             <button class="btn-primary" onclick="window.App.submitComment('${postId}')">Respond</button>
                         </div>
                     </div>
