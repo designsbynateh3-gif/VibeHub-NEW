@@ -1184,6 +1184,12 @@ class VibeApp {
                 <h1 class="view-title">The Pulse</h1>
                 <p class="text-dim">Connect minds. Share vibes. Elevate consciousness.</p>
             </div>
+            <div class="trending-bar glass-panel">
+                <span class="trending-label">🔥 Trending:</span>
+                <span class="trending-topic">#Vibes</span>
+                <span class="trending-topic">#Live</span>
+                <span class="trending-topic">#SyncRooms</span>
+            </div>
             <div id="post-feed">
                 ${postsHTML}
             </div>`;
