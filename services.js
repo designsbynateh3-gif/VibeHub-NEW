@@ -566,7 +566,7 @@ export class DataService {
                 .from('users')
                 .update(updates)
                 .eq('id', userId)
-                .select('id, username, name, avatar_url, bio, email, role, created_at, verified')
+                .select('id, username, name, avatar_url, bio, email, role, created_at, verified, banner_url, background_url, music_url, vibe_signals_count, top_eight')
                 .single();
 
             if (error) throw error;
@@ -582,7 +582,7 @@ export class DataService {
         try {
             const { data, error } = await supabaseClient
                 .from('users')
-                .select('id, username, name, avatar_url, bio, email, role, created_at, verified, vibe_score')
+                .select('id, username, name, avatar_url, bio, email, role, created_at, verified, vibe_score, banner_url, background_url, music_url, vibe_signals_count, top_eight')
                 .eq('id', userId)
                 .single();
 
@@ -1412,5 +1412,85 @@ export class NotificationsService {
             senderId,
             'conversation'
         );
+    }
+}
+
+// --- VIBE SIGNALS SERVICE ---
+export class VibeSignalsService {
+    constructor() {}
+
+    async sendVibeSignal(fromUserId, toUserId) {
+        if (fromUserId === toUserId) {
+            throw new Error("Can't vibe with yourself!");
+        }
+
+        try {
+            const { error } = await supabaseClient
+                .from('vibe_signals')
+                .insert({ from_user_id: fromUserId, to_user_id: toUserId });
+
+            if (error?.code === '23505') {
+                throw new Error('Already sent a vibe signal!');
+            }
+            if (error) throw error;
+
+            // Update count on target user
+            await supabaseClient.rpc('increment_vibe_signals', { user_id: toUserId });
+
+            return { success: true };
+        } catch (error) {
+            console.error('Error sending vibe signal:', error);
+            throw error;
+        }
+    }
+
+    async removeVibeSignal(fromUserId, toUserId) {
+        try {
+            const { error } = await supabaseClient
+                .from('vibe_signals')
+                .delete()
+                .eq('from_user_id', fromUserId)
+                .eq('to_user_id', toUserId);
+
+            if (error) throw error;
+
+            // Update count
+            await supabaseClient.rpc('decrement_vibe_signals', { user_id: toUserId });
+
+            return { success: true };
+        } catch (error) {
+            console.error('Error removing vibe signal:', error);
+            throw error;
+        }
+    }
+
+    async getVibeSignalsSent(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('vibe_signals')
+                .select('to_user_id, created_at')
+                .eq('from_user_id', userId);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting vibe signals:', error);
+            return [];
+        }
+    }
+
+    async hasSentVibeSignal(fromUserId, toUserId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('vibe_signals')
+                .select('id')
+                .eq('from_user_id', fromUserId)
+                .eq('to_user_id', toUserId)
+                .single();
+
+            return !!data;
+        } catch (error) {
+            return false;
+        }
     }
 }

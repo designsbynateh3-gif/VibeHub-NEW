@@ -35,6 +35,113 @@
     --font-mono: 'Space Mono', monospace;
 }
 
+/* --- Animated Glowing Border Around Screen --- */
+.glow-border {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    z-index: 9999;
+}
+
+.glow-border::before {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    bottom: -2px;
+    background: linear-gradient(45deg, 
+        var(--primary-purple), 
+        var(--accent-cyan), 
+        var(--primary-orange), 
+        var(--accent-pink),
+        var(--primary-purple));
+    background-size: 400% 400%;
+    border-radius: 26px;
+    animation: glowBorderFlow 15s ease infinite;
+    opacity: 0.7;
+}
+
+.glow-border::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--bg-deep);
+    border-radius: 24px;
+    z-index: -1;
+}
+
+@keyframes glowBorderFlow {
+    0% { background-position: 0% 50%; }
+    25% { background-position: 100% 25%; }
+    50% { background-position: 100% 50%; }
+    75% { background-position: 0% 75%; }
+    100% { background-position: 0% 50%; }
+}
+
+/* --- Animated View Titles --- */
+.view-title {
+    font-family: var(--font-display);
+    font-size: 2.5rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--text-main), var(--primary-purple-bright), var(--primary-orange));
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: titleGradientShift 4s ease infinite;
+    text-shadow: 0 0 30px var(--primary-purple-glow);
+    filter: drop-shadow(0 0 10px var(--primary-purple-glow));
+}
+
+@keyframes titleGradientShift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+}
+
+.view-header {
+    margin-bottom: 30px;
+}
+
+.view-header.animate-fade {
+    animation: headerFadeIn 0.6s ease-out;
+}
+
+@keyframes headerFadeIn {
+    0% {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.section-title {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--primary-orange);
+    margin-bottom: 15px;
+    animation: sectionPulse 2s ease-in-out infinite;
+}
+
+@keyframes sectionPulse {
+    0%, 100% { 
+        text-shadow: 0 0 10px var(--primary-orange-glow);
+    }
+    50% { 
+        text-shadow: 0 0 25px var(--primary-orange-glow), 0 0 40px var(--primary-orange-glow);
+    }
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
@@ -933,6 +1040,29 @@ body {
 .btn-primary:hover {
     transform: translateY(-2px);
     box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+}
+
+.btn-vibe {
+    background: linear-gradient(135deg, #ffea00, #ff9d00);
+    color: #000;
+    border: none;
+    padding: 8px 12px;
+    border-radius: 50px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 0 15px rgba(255, 234, 0, 0.5);
+    transition: all 0.2s ease;
+    animation: vibePulse 2s ease-in-out infinite;
+}
+
+.btn-vibe:hover {
+    transform: scale(1.1);
+    box-shadow: 0 0 25px rgba(255, 234, 0, 0.8);
+}
+
+@keyframes vibePulse {
+    0%, 100% { box-shadow: 0 0 15px rgba(255, 234, 0, 0.5); }
+    50% { box-shadow: 0 0 25px rgba(255, 234, 0, 0.8); }
 }
 
 #view-container {
@@ -2389,4 +2519,45 @@ body {
     .profile-actions {
         width: 100%;
     }
+}
+
+/* --- Profile Banner & Background --- */
+.profile-banner {
+    height: 200px;
+    background-size: cover;
+    background-position: center;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    position: relative;
+    background-color: var(--primary-purple);
+}
+
+.profile-banner::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 100px;
+    background: linear-gradient(to top, var(--bg-deep), transparent);
+}
+
+.profile-container {
+    min-height: 100vh;
+    background: var(--bg-deep);
+}
+
+.profile-music-player {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.profile-music-player button {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
 }

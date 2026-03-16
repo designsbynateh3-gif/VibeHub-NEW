@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -30,7 +30,8 @@ class VibeApp {
             admin: new AdminService(),
             friends: new FriendsService(),
             messaging: new MessagingService(),
-            notifications: new NotificationsService()
+            notifications: new NotificationsService(),
+            vibeSignals: new VibeSignalsService()
         };
         this.init();
     }
@@ -770,6 +771,18 @@ class VibeApp {
                         <label>Bio</label>
                         <textarea id="settings-bio" class="login-input" style="margin:5px 0;height:80px;resize:none">${user?.bio || ''}</textarea>
                     </div>
+                    <div class="settings-row">
+                        <label>Banner Image URL</label>
+                        <input type="text" id="settings-banner" class="login-input" value="${user?.banner_url || ''}" placeholder="https://..." style="margin:5px 0">
+                    </div>
+                    <div class="settings-row">
+                        <label>Background Image URL</label>
+                        <input type="text" id="settings-background" class="login-input" value="${user?.background_url || ''}" placeholder="https://..." style="margin:5px 0">
+                    </div>
+                    <div class="settings-row">
+                        <label>Profile Music URL (MP3)</label>
+                        <input type="text" id="settings-music" class="login-input" value="${user?.music_url || ''}" placeholder="https://..." style="margin:5px 0">
+                    </div>
                     <button class="btn-primary" id="save-settings-btn">Save Changes</button>
                 </div>
 
@@ -963,6 +976,15 @@ class VibeApp {
         }
     }
 
+    async sendVibeSignal(toUserId) {
+        try {
+            await this.services.vibeSignals.sendVibeSignal(State.user.id, toUserId);
+            this.showToast('⚡ Vibe sent! ✨');
+        } catch (err) {
+            this.showToast(err.message || 'Could not send vibe');
+        }
+    }
+
     navigateToProfile(userId) {
         this.navigate('profile');
     }
@@ -1049,36 +1071,52 @@ class VibeApp {
 
     getProfileHTML(user) {
         if (!user) return '<div class="error-view"><h2>Not Authenticated</h2></div>';
+        const bannerStyle = user.banner_url ? `background-image: url(${user.banner_url});` : '';
+        const bgStyle = user.background_url ? `background-image: url(${user.background_url}); background-size: cover; background-position: center;` : '';
+        
         return `
-            <div class="profile-container animate-fade-in">
-                <div class="profile-header glass-panel">
-                    <img src="${user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.id}" class="profile-avatar-large" alt="${user.name}">
-                    <div class="profile-info">
-                        <div class="profile-name-row">
-                            <h1>${user.name || user.username || 'VibeUser'}</h1>
-                            ${user.role === 'admin' ? '<span class="mind-state">Admin</span>' : ''}
+            <div class="profile-container animate-fade-in" ${bgStyle}>
+                <div class="profile-banner" style="${bannerStyle}">
+                    <div class="profile-header glass-panel">
+                        <img src="${user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.id}" class="profile-avatar-large" alt="${user.name}">
+                        <div class="profile-info">
+                            <div class="profile-name-row">
+                                <h1>${user.name || user.username || 'VibeUser'}</h1>
+                                ${user.role === 'admin' ? '<span class="mind-state">Admin</span>' : ''}
+                            </div>
+                            <p class="text-dim">@${user.username || 'user'}</p>
+                            <p class="bio">${user.bio || 'New Mind on VibeHub'}</p>
+                            <div class="profile-stats">
+                                <span><strong id="post-count">0</strong> Vibes</span>
+                                <span><strong id="friend-count">0</strong> Connections</span>
+                                <span><strong>${user.vibe_signals_count || 0}</strong> Vibe Hits</span>
+                            </div>
                         </div>
-                        <p class="text-dim">@${user.username || 'user'}</p>
-                        <p class="bio">${user.bio || 'New Mind on VibeHub'}</p>
-                        <div class="profile-stats">
-                            <span><strong id="post-count">0</strong> Vibes</span>
-                            <span><strong id="friend-count">0</strong> Connections</span>
-                            <span><strong>${user.top_eight?.length || 0}</strong> Top Eight</span>
+                        <div class="profile-actions">
+                            <button class="btn-primary" onclick="window.App.navigate('settings')">Edit Profile</button>
+                            <button class="btn-secondary"
+                                onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
+                                Logout
+                            </button>
                         </div>
-                    </div>
-                    <div class="profile-actions">
-                        <button class="btn-primary" onclick="window.App.navigate('settings')">Edit Profile</button>
-                        <button class="btn-secondary"
-                            onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
-                            Logout
-                        </button>
                     </div>
                 </div>
+                ${user.music_url ? `
+                    <div class="profile-music-player glass-panel" style="margin: 20px 0; padding: 15px; display: flex; align-items: center; gap: 15px;">
+                        <button class="btn-primary" onclick="this.querySelector('span').innerText = this.querySelector('span').innerText === '▶' ? '⏸' : '▶'; window.App.toggleProfileMusic()">
+                            <span>▶</span>
+                        </button>
+                        <div style="flex:1">
+                            <p style="margin:0;font-size:0.9rem">🎵 Profile Vibe Track</p>
+                            <audio id="profile-music" src="${user.music_url}" loop></audio>
+                        </div>
+                    </div>
+                ` : ''}
                 ${user.top_eight?.length > 0 ? `
                     <div class="profile-top-eight glass-panel" style="margin-top:20px;padding:20px">
                         <h3>Top Eight</h3>
                         <div class="top-eight-preview">
-                            ${user.top_eight.map(id => `<img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${id}" class="top-eight-mini">`).join('')}
+                            ${user.top_eight.map(id => `<img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${id}" class="top-eight-mini" onclick="window.App.viewProfile('${id}')">`).join('')}
                         </div>
                     </div>
                 ` : ''}
@@ -1087,6 +1125,18 @@ class VibeApp {
                     <div class="loader-view"><div class="spinner"></div></div>
                 </div>
             </div>`;
+    }
+
+    toggleProfileMusic() {
+        const audio = document.getElementById('profile-music');
+        if (audio) {
+            if (audio.paused) audio.play();
+            else audio.pause();
+        }
+    }
+
+    viewProfile(userId) {
+        this.navigate('profile');
     }
 
     // --- EVENT ATTACHMENT HELPERS ---
@@ -1446,16 +1496,26 @@ class VibeApp {
         const name = document.getElementById('settings-name')?.value?.trim();
         const username = document.getElementById('settings-username')?.value?.trim();
         const bio = document.getElementById('settings-bio')?.value?.trim();
+        const banner_url = document.getElementById('settings-banner')?.value?.trim();
+        const background_url = document.getElementById('settings-background')?.value?.trim();
+        const music_url = document.getElementById('settings-music')?.value?.trim();
 
         if (!State.user) return;
 
         try {
-            // Use the new updateProfile method from DataService
-            const updated = await this.services.data.updateProfile(State.user.id, { name, username, bio });
+            const updates = { name, username, bio };
+            if (banner_url) updates.banner_url = banner_url;
+            if (background_url) updates.background_url = background_url;
+            if (music_url) updates.music_url = music_url;
+
+            const updated = await this.services.data.updateProfile(State.user.id, updates);
 
             State.user.name = updated.name;
             State.user.username = updated.username;
             State.user.bio = updated.bio;
+            State.user.banner_url = updated.banner_url;
+            State.user.background_url = updated.background_url;
+            State.user.music_url = updated.music_url;
 
             this.showToast('Profile updated ✨');
             this.navigate('profile');

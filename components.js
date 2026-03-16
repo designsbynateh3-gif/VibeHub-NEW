@@ -233,7 +233,8 @@ const Components = {
                     ${isPending 
                         ? `<button class="btn-primary btn-small" onclick="window.App.acceptFriend('${friend.requestId}')">Accept</button>
                            <button class="btn-secondary btn-small" onclick="window.App.rejectFriend('${friend.requestId}')">Decline</button>`
-                        : `<button class="btn-secondary btn-small" onclick="window.App.unfriend('${friendId}')">Remove</button>
+                        : `<button class="btn-vibe btn-small" onclick="window.App.sendVibeSignal('${friendId}')" title="Send Vibe">⚡</button>
+                           <button class="btn-secondary btn-small" onclick="window.App.unfriend('${friendId}')">Remove</button>
                            <button class="btn-primary btn-small" onclick="window.App.startMessage('${friendId}')">Message</button>
                            <button class="btn-primary btn-small" onclick="window.App.navigateToProfile('${friendId}')">View</button>`
                     }
