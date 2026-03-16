@@ -992,19 +992,38 @@ class VibeApp {
         return `
             <div class="profile-container animate-fade-in">
                 <div class="profile-header glass-panel">
-                    <img src="${user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.id}" class="profile-avatar" alt="${user.name}">
+                    <img src="${user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.id}" class="profile-avatar-large" alt="${user.name}">
                     <div class="profile-info">
-                        <h1>${user.name || user.username || 'VibeUser'}</h1>
-                        <p>@${user.username || 'user'}</p>
+                        <div class="profile-name-row">
+                            <h1>${user.name || user.username || 'VibeUser'}</h1>
+                            ${user.role === 'admin' ? '<span class="mind-state">Admin</span>' : ''}
+                        </div>
+                        <p class="text-dim">@${user.username || 'user'}</p>
                         <p class="bio">${user.bio || 'New Mind on VibeHub'}</p>
-                        ${user.role === 'admin' ? '<span class="mind-state">Admin</span>' : ''}
+                        <div class="profile-stats">
+                            <span><strong id="post-count">0</strong> Vibes</span>
+                            <span><strong id="friend-count">0</strong> Connections</span>
+                            <span><strong>${user.top_eight?.length || 0}</strong> Top Eight</span>
+                        </div>
                     </div>
-                    <button class="btn-secondary"
-                        onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
-                        Logout
-                    </button>
+                    <div class="profile-actions">
+                        <button class="btn-primary" onclick="window.App.navigate('settings')">Edit Profile</button>
+                        <button class="btn-secondary"
+                            onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
+                            Logout
+                        </button>
+                    </div>
                 </div>
+                ${user.top_eight?.length > 0 ? `
+                    <div class="profile-top-eight glass-panel" style="margin-top:20px;padding:20px">
+                        <h3>Top Eight</h3>
+                        <div class="top-eight-preview">
+                            ${user.top_eight.map(id => `<img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${id}" class="top-eight-mini">`).join('')}
+                        </div>
+                    </div>
+                ` : ''}
                 <div id="user-posts-feed" style="margin-top:20px">
+                    <h3 style="margin-bottom:15px">My Vibes</h3>
                     <div class="loader-view"><div class="spinner"></div></div>
                 </div>
             </div>`;
@@ -1026,17 +1045,34 @@ class VibeApp {
 
     attachProfileEvents() {
         const feedEl = document.getElementById('user-posts-feed');
+        const postCountEl = document.getElementById('post-count');
+        const friendCountEl = document.getElementById('friend-count');
+        
         if (!feedEl || !State.user) return;
 
-        // Use the new getUserPosts method for efficient user-specific post loading
+        // Load post count
         this.services.data.getUserPosts(State.user.id).then(userPosts => {
-            feedEl.innerHTML = userPosts.length > 0
+            if (postCountEl) postCountEl.innerText = userPosts.length;
+            
+            // Remove the "My Vibes" heading since it's already in the HTML
+            const postsHtml = userPosts.length > 0
                 ? userPosts.map(p => Components.post(p)).join('')
                 : '<div class="empty-state"><p>No vibes posted yet.</p></div>';
+            feedEl.innerHTML = postsHtml;
             this.attachPostReactionEvents();
         }).catch(() => {
+            if (postCountEl) postCountEl.innerText = '0';
             feedEl.innerHTML = '<div class="empty-state"><p>Could not load posts.</p></div>';
         });
+
+        // Load friend count
+        if (friendCountEl) {
+            this.services.friends.getFriends(State.user.id).then(friends => {
+                friendCountEl.innerText = friends.length;
+            }).catch(() => {
+                friendCountEl.innerText = '0';
+            });
+        }
     }
 
     attachSettingsEvents() {
