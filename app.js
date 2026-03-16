@@ -795,12 +795,32 @@ class VibeApp {
                     <input type="text" id="friend-search-input" class="login-input" placeholder="Search users by username..." style="margin:0;width:100%">
                     <button class="btn-primary" id="friend-search-btn" style="margin-top:10px;width:100%">🔍 Search</button>
                 </div>
-                <div id="friend-search-results"></div>
+                <div id="friend-search-results">
+                    <div class="section-title" style="margin-bottom:15px">People You May Know</div>
+                    <div id="suggested-users-list">
+                        <div class="loader-view"><div class="spinner"></div></div>
+                    </div>
+                </div>
             `;
             document.getElementById('friend-search-btn')?.addEventListener('click', () => this.searchFriends());
             document.getElementById('friend-search-input')?.addEventListener('keydown', e => {
                 if (e.key === 'Enter') this.searchFriends();
             });
+            this.loadSuggestedUsers();
+        }
+    }
+
+    async loadSuggestedUsers() {
+        const container = document.getElementById('suggested-users-list');
+        if (!container) return;
+
+        try {
+            const suggested = await this.services.data.getSuggestedUsers(State.user.id, 10);
+            container.innerHTML = suggested.length > 0
+                ? suggested.map(u => Components.userSearchCard(u)).join('')
+                : '<p class="text-dim">No suggestions available.</p>';
+        } catch (err) {
+            container.innerHTML = '<p class="text-dim">Could not load suggestions.</p>';
         }
     }
 
@@ -820,9 +840,13 @@ class VibeApp {
             
             const filtered = users.filter(u => u.id !== State.user.id && !friendIds.includes(u.id));
             
-            results.innerHTML = filtered.length > 0
-                ? filtered.map(u => Components.userSearchCard(u)).join('')
-                : '<div class="empty-state"><p>No users found.</p></div>';
+            results.innerHTML = `
+                <div class="section-title" style="margin-bottom:15px">Search Results</div>
+                ${filtered.length > 0
+                    ? filtered.map(u => Components.userSearchCard(u)).join('')
+                    : '<div class="empty-state"><p>No users found.</p></div>'
+                }
+            `;
         } catch (err) {
             results.innerHTML = '<div class="empty-state"><p>Search failed.</p></div>';
         }

@@ -611,6 +611,53 @@ export class DataService {
         }
     }
 
+    // Get suggested users (not friends, not self)
+    async getSuggestedUsers(userId, limit = 10) {
+        try {
+            const { data: friends, error: friendsError } = await supabaseClient
+                .from('friends')
+                .select('friend_id, user_id')
+                .eq('status', 'accepted')
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+
+            if (friendsError) throw friendsError;
+
+            const friendIds = (friends || []).map(f => 
+                f.user_id === userId ? f.friend_id : f.user_id
+            );
+            friendIds.push(userId);
+
+            const { data, error } = await supabaseClient
+                .from('users')
+                .select('id, username, name, avatar_url, bio')
+                .not('id', 'in', `(${friendIds.join(',')})`)
+                .limit(limit);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting suggested users:', error);
+            return [];
+        }
+    }
+
+    // Get all users (for discovery)
+    async getAllUsers(limit = 50, offset = 0) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .select('id, username, name, avatar_url, bio, created_at')
+                .order('created_at', { ascending: false })
+                .range(offset, offset + limit - 1);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting all users:', error);
+            return [];
+        }
+    }
+
     // Get posts by user
     async getUserPosts(userId, limit = 20) {
         try {
