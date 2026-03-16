@@ -276,6 +276,10 @@ class VibeApp {
                     this.attachSettingsEvents();
                     break;
                 }
+                case 'rules': {
+                    container.innerHTML = this.getRulesHTML();
+                    break;
+                }
                 case 'login':
                 case 'register': {
                     container.innerHTML = this.getAuthHTML(view);
@@ -866,6 +870,69 @@ class VibeApp {
                         onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
                         Logout
                     </button>
+                </div>
+            </div>`;
+    }
+
+    getRulesHTML() {
+        return `
+            <div class="view-header animate-fade">
+                <h1 class="view-title">📜 Community Guidelines</h1>
+                <p class="text-dim">Welcome to VibeHub. Let's keep the vibes positive.</p>
+            </div>
+            <div class="rules-container">
+                <div class="rule-section glass-panel">
+                    <h2>🎯 Core Values</h2>
+                    <ul>
+                        <li><strong>Be Authentic</strong> - Be yourself. Fake vibes get exposed.</li>
+                        <li><strong>Spread Positive Energy</strong> - Lift others up, don't tear them down.</li>
+                        <li><strong>Respect Everyone</strong> - Different vibes welcome here.</li>
+                        <li><strong>Engage Genuinely</strong> - Real interactions over empty engagement.</li>
+                    </ul>
+                </div>
+                <div class="rule-section glass-panel">
+                    <h2>🚫 What's Not Allowed</h2>
+                    <ul>
+                        <li>Hate speech, harassment, or bullying</li>
+                        <li>Spam or artificial engagement boosting</li>
+                        <li>Impersonating others</li>
+                        <li>Sharing harmful or illegal content</li>
+                        <li>Threats or violent content</li>
+                    </ul>
+                </div>
+                <div class="rule-section glass-panel">
+                    <h2>⚡ Reaction Guidelines</h2>
+                    <ul>
+                        <li><strong>👍 Like</strong> - You enjoy or agree with content</li>
+                        <li><strong>🔥 Heat</strong> - Content is exciting or trending</li>
+                        <li><strong>✨ Admire</strong> - You respect or look up to the creator</li>
+                        <li><strong>🦁 Thats Wild</strong> - Something surprising or bold</li>
+                        <li><strong>🧢 Cap</strong> - You think it's exaggerated or untrue</li>
+                        <li><strong>🥶 Cold</strong> - Lacking energy or unimpressive</li>
+                    </ul>
+                </div>
+                <div class="rule-section glass-panel">
+                    <h2>💬 Communication Norms</h2>
+                    <ul>
+                        <li>Keep messages and comments respectful</li>
+                        <li>Use audio/video responses for quick reactions</li>
+                        <li>Sync Rooms are for live conversation - be present</li>
+                        <li>Report behavior that violates community standards</li>
+                    </ul>
+                </div>
+                <div class="rule-section glass-panel">
+                    <h2>🔒 Privacy & Safety</h2>
+                    <ul>
+                        <li>Don't share personal information of others</li>
+                        <li>Keep your account secure</li>
+                        <li>Report suspicious behavior to moderators</li>
+                        <li>Minors: Be careful about what you share online</li>
+                    </ul>
+                </div>
+                <div class="rule-section glass-panel disclaimer">
+                    <h2>⚠️ Disclaimer</h2>
+                    <p>VibeHub is a platform for social interaction. All content is user-generated. We reserve the right to remove content and suspend accounts that violate these guidelines. By using VibeHub, you agree to these terms.</p>
+                    <p style="margin-top:15px"><strong>Questions?</strong> Contact support or use the Report feature.</p>
                 </div>
             </div>`;
     }

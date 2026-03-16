@@ -257,7 +257,34 @@ export class DataService {
             }
             
             // Filter out posts without valid user link
-            const validPosts = posts.filter(p => p.users && p.users.id);
+            let validPosts = posts.filter(p => p.users && p.users.id);
+            
+            // Engagement-based sorting algorithm
+            // Score = (reactions * 2) + (comments * 3) + (recency bonus)
+            const now = new Date();
+            validPosts = validPosts.map(post => {
+                let engagementScore = 0;
+                
+                // Count reactions
+                if (post.reactions && typeof post.reactions === 'object') {
+                    Object.values(post.reactions).forEach(arr => {
+                        if (Array.isArray(arr)) engagementScore += arr.length;
+                    });
+                }
+                
+                // Recency bonus (newer posts get boost)
+                const postTime = new Date(post.created_at);
+                const hoursAgo = (now - postTime) / (1000 * 60 * 60);
+                if (hoursAgo < 1) engagementScore += 50;
+                else if (hoursAgo < 6) engagementScore += 30;
+                else if (hoursAgo < 24) engagementScore += 15;
+                else if (hoursAgo < 72) engagementScore += 5;
+                
+                return { ...post, engagementScore };
+            });
+            
+            // Sort by engagement score (highest first)
+            validPosts.sort((a, b) => b.engagementScore - a.engagementScore);
             
             return validPosts.map(post => this.formatPost(post));
         } catch (error) {
