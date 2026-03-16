@@ -300,6 +300,12 @@ class VibeApp {
                     this.attachFriendsEvents();
                     break;
                 }
+                case 'vibematch': {
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    const matches = await this.services.data.getVibeMatches(State.user.id);
+                    container.innerHTML = this.getVibeMatchHTML(matches);
+                    break;
+                }
                 default:
                     container.innerHTML = `
                         <div class="view-header">
@@ -412,6 +418,73 @@ class VibeApp {
         } catch (err) {
             this.showToast('Could not create room: ' + err.message);
         }
+    }
+
+    async joinSyncRoom(roomId) {
+        const container = document.getElementById('view-container');
+        if (!container) return;
+
+        container.innerHTML = `
+            <div class="view-header animate-fade">
+                <button class="btn-secondary" onclick="window.App.navigate('syncrooms')">← Back</button>
+            </div>
+            <div class="sync-room-chat glass-panel">
+                <div class="sync-room-messages" id="sync-room-messages">
+                    <div class="empty-state"><p>No messages yet. Start the conversation!</p></div>
+                </div>
+                <div class="sync-room-input">
+                    <input type="text" id="sync-room-msg-input" placeholder="Type a message..." 
+                           onkeydown="if(event.key==='Enter')window.App.sendSyncRoomMessage('${roomId}')">
+                    <div class="quick-reactions">
+                        <button onclick="window.App.sendQuickReaction('${roomId}', 'like')">👍</button>
+                        <button onclick="window.App.sendQuickReaction('${roomId}', 'heat')">🔥</button>
+                        <button onclick="window.App.sendQuickReaction('${roomId}', 'wild')">🦁</button>
+                        <button onclick="window.App.sendQuickReaction('${roomId}', 'mindblown')">🤯</button>
+                    </div>
+                    <button class="btn-primary" onclick="window.App.sendSyncRoomMessage('${roomId}')">Send</button>
+                </div>
+            </div>`;
+    }
+
+    async sendSyncRoomMessage(roomId) {
+        const input = document.getElementById('sync-room-msg-input');
+        const content = input?.value?.trim();
+        
+        if (!content) return;
+
+        try {
+            await this.services.chat.sendSyncRoomMessage(roomId, State.user.id, content);
+            input.value = '';
+            this.showToast('Message sent! ✨');
+        } catch (err) {
+            this.showToast('Could not send: ' + err.message);
+        }
+    }
+
+    async sendQuickReaction(roomId, type) {
+        try {
+            await this.services.chat.sendSyncRoomMessage(roomId, State.user.id, `[reaction:${type}]`);
+        } catch (err) {
+            console.error('Quick reaction error:', err);
+        }
+    }
+
+    async sendStreamReaction(streamId, type) {
+        const emojis = { like: '👍', heat: '🔥', wild: '🦁', mindblown: '🤯', admire: '✨' };
+        const emoji = emojis[type] || '👍';
+        
+        // Show floating animation
+        const container = document.getElementById(`floating-reactions-${streamId}`);
+        if (container) {
+            const floatEl = document.createElement('span');
+            floatEl.className = 'floating-reaction';
+            floatEl.innerText = emoji;
+            floatEl.style.left = Math.random() * 80 + 10 + '%';
+            container.appendChild(floatEl);
+            setTimeout(() => floatEl.remove(), 2000);
+        }
+        
+        this.showToast(`Reacted ${emoji}`);
     }
 
     getCommunitiesHTML(communities) {
@@ -846,6 +919,36 @@ class VibeApp {
                 await this.loadFriendsTab(tab);
             });
         });
+    }
+
+    getVibeMatchHTML(matches = []) {
+        return `
+            <div class="view-header animate-fade">
+                <h1 class="view-title">⚡ Vibe Match</h1>
+                <p class="text-dim">People with compatible vibes.</p>
+            </div>
+            <div class="vibe-matches-grid">
+                ${matches.length > 0 
+                    ? matches.map(m => `
+                        <div class="vibe-match-card glass-panel animate-slide-up">
+                            <div class="vibe-match-badge">${m.vibeMatch}% Match</div>
+                            <img src="${m.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.id}" 
+                                 class="vibe-match-avatar" alt="${m.name}">
+                            <h3>${m.name || m.username}</h3>
+                            <p class="text-dim">@${m.username}</p>
+                            <p class="vibe-match-bio">${m.bio || ''}</p>
+                            <div class="vibe-match-actions">
+                                <button class="btn-vibe" onclick="window.App.sendVibeSignal('${m.id}')">⚡ Send Vibe</button>
+                                <button class="btn-primary" onclick="window.App.startMessage('${m.id}')">Message</button>
+                            </div>
+                        </div>
+                    `).join('')
+                    : `<div class="empty-state">
+                        <span style="font-size:3rem">⚡</span>
+                        <p>No vibe matches found yet.</p>
+                       </div>`
+                }
+            </div>`;
     }
 
     async loadFriendsTab(tab) {

@@ -56,8 +56,36 @@ const Components = {
                 <div class="room-avatars">
                     <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${r.id}" class="mini-avatar" alt="">
                 </div>
-                <button class="btn-primary join-room-btn" onclick="window.App.showToast('Syncing into ${r.name || 'room'}...')">Sync In</button>
+                <button class="btn-primary join-room-btn" onclick="window.App.joinSyncRoom('${r.id}')">Sync In</button>
             </div>`;
+    },
+
+    chatMessage(msg) {
+        const reactions = msg.reactions || {};
+        const reactionBtns = Object.entries(reactions).length > 0 
+            ? Object.entries(reactions).slice(0, 3).map(([type, count]) => `<span class="chat-reaction">${this.getReactionEmoji(type)} ${count}</span>`).join('')
+            : '';
+        
+        return `
+            <div class="chat-message" data-id="${msg.id}">
+                <img src="${msg.senderAvatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.senderId}" class="chat-avatar">
+                <div class="chat-message-content">
+                    <strong>${msg.senderName || 'User'}</strong>
+                    <p>${msg.content}</p>
+                    <div class="chat-reactions-row">
+                        ${reactionBtns}
+                        <button class="add-reaction-btn" onclick="window.App.showChatReactionPicker('${msg.id}')">+</button>
+                    </div>
+                </div>
+            </div>`;
+    },
+
+    getReactionEmoji(type) {
+        const emojis = {
+            like: '👍', dislike: '👎', heat: '🔥', admire: '✨',
+            cap: '🧢', wild: '🦁', cold: '🥶', mindblown: '🤯'
+        };
+        return emojis[type] || '👍';
     },
 
     video(v) {
@@ -71,11 +99,15 @@ const Components = {
                         <h4>${v.title || 'Untitled'}</h4>
                         <p>${v.description || ''}</p>
                     </div>
-                    <div class="video-actions-sidebar">
-                        <button class="video-action" onclick="window.App.showToast('Reacting 🔥')">🔥</button>
-                        <button class="video-action" onclick="window.App.showToast('Comments coming soon')">💬</button>
+                    <div class="video-reactions-sidebar">
+                        <button class="stream-reaction" onclick="window.App.sendStreamReaction('${v.id}', 'like')" title="Like">👍</button>
+                        <button class="stream-reaction" onclick="window.App.sendStreamReaction('${v.id}', 'heat')" title="Heat">🔥</button>
+                        <button class="stream-reaction" onclick="window.App.sendStreamReaction('${v.id}', 'wild')" title="Wild">🦁</button>
+                        <button class="stream-reaction" onclick="window.App.sendStreamReaction('${v.id}', 'mindblown')" title="Mindblown">🤯</button>
+                        <button class="stream-reaction" onclick="window.App.sendStreamReaction('${v.id}', 'admire')" title="Admire">✨</button>
                     </div>
                 </div>
+                <div class="floating-reactions" id="floating-reactions-${v.id}"></div>
             </div>`;
     },
 

@@ -658,6 +658,44 @@ export class DataService {
         }
     }
 
+    // Get Vibe Match suggestions
+    async getVibeMatches(userId) {
+        try {
+            // Get users who are not friends
+            const { data: friends, error: friendsError } = await supabaseClient
+                .from('friends')
+                .select('friend_id, user_id')
+                .eq('status', 'accepted')
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+
+            if (friendsError) throw friendsError;
+
+            const friendIds = (friends || []).map(f => 
+                f.user_id === userId ? f.friend_id : f.user_id
+            );
+            friendIds.push(userId);
+
+            // Get suggested users (not friends, not self)
+            const { data: suggestions, error } = await supabaseClient
+                .from('users')
+                .select('id, username, name, avatar_url, bio, vibe_signals_count')
+                .not('id', 'in', `(${friendIds.join(',')})`)
+                .order('vibe_signals_count', { ascending: false })
+                .limit(20);
+
+            if (error) throw error;
+            
+            // Add a random "vibe match %" for display
+            return (suggestions || []).map(u => ({
+                ...u,
+                vibeMatch: Math.floor(Math.random() * 30) + 70 // 70-99%
+            }));
+        } catch (error) {
+            console.error('Error getting vibe matches:', error);
+            return [];
+        }
+    }
+
     // Get posts by user
     async getUserPosts(userId, limit = 20) {
         try {
@@ -743,6 +781,26 @@ export class ChatService {
             return data;
         } catch (error) {
             console.error('Error creating sync room:', error);
+            throw error;
+        }
+    }
+
+    async sendSyncRoomMessage(roomId, senderId, content) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('sync_messages')
+                .insert({
+                    room_id: roomId,
+                    sender_id: senderId,
+                    content
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error sending sync room message:', error);
             throw error;
         }
     }
