@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -31,7 +31,8 @@ class VibeApp {
             friends: new FriendsService(),
             messaging: new MessagingService(),
             notifications: new NotificationsService(),
-            vibeSignals: new VibeSignalsService()
+            vibeSignals: new VibeSignalsService(),
+            debates: new DebateService()
         };
         this.init();
     }
@@ -1928,6 +1929,194 @@ class VibeApp {
         p.style.top = y + 'px';
         document.body.appendChild(p);
         setTimeout(() => p.remove(), 1000);
+    }
+
+    // --- DEBATE ROOM FUNCTIONS ---
+    async showDebateModal(postId) {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        try {
+            // Check if debate already exists for this post
+            const debate = await this.services.debates.getDebateRoom(postId);
+            
+            content.innerHTML = Components.debateModal(postId, debate);
+            modal.classList.remove('hidden');
+            modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
+
+            if (debate) {
+                await this.loadDebateContent(debate);
+            }
+        } catch (err) {
+            console.error('Error loading debate:', err);
+            this.showToast('Could not load debate');
+        }
+    }
+
+    async createDebateRoom(postId) {
+        const titleEl = document.getElementById('debate-title');
+        const descEl = document.getElementById('debate-description');
+        const sideAEl = document.getElementById('debate-side-a');
+        const sideBEl = document.getElementById('debate-side-b');
+
+        const title = titleEl?.value?.trim();
+        const description = descEl?.value?.trim();
+        const sideALabel = sideAEl?.value?.trim() || 'Side A';
+        const sideBLabel = sideBEl?.value?.trim() || 'Side B';
+
+        if (!title) {
+            this.showToast('Please enter a debate topic');
+            return;
+        }
+
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
+
+        try {
+            const debate = await this.services.debates.createDebateRoom(
+                postId, title, description, sideALabel, sideBLabel, State.user.id
+            );
+            this.showToast('Debate created! 🎉');
+            this.closeModal();
+            // Refresh post to show debate button
+            this.renderView('home', false);
+        } catch (err) {
+            console.error('Error creating debate:', err);
+            this.showToast('Could not create debate: ' + err.message);
+        }
+    }
+
+    async loadDebateContent(debate) {
+        const contentEl = document.getElementById('debate-content');
+        if (!contentEl) return;
+
+        try {
+            // Get debate stats
+            const stats = await this.services.debates.getDebateStats(debate.id);
+            
+            // Get user's side if they've joined
+            let userSide = null;
+            if (State.user) {
+                const participants = await this.services.debates.getDebateParticipants(debate.id);
+                const userParticipant = participants.find(p => p.user_id === State.user.id);
+                userSide = userParticipant?.side;
+            }
+
+            // Get comments for each side
+            const sideAComments = await this.services.debates.getDebateComments(debate.id, 'a');
+            const sideBComments = await this.services.debates.getDebateComments(debate.id, 'b');
+
+            contentEl.innerHTML = `
+                ${Components.debateRoom(debate, stats, userSide)}
+                ${userSide ? `
+                    <div class="debate-comments-container">
+                        <div class="debate-side-column">
+                            <h4 style="color: #60a5fa; margin-bottom: 10px;">${debate.side_a_label}</h4>
+                            ${Components.debateComments(sideAComments, 'a')}
+                        </div>
+                        <div class="debate-side-column">
+                            <h4 style="color: #f87171; margin-bottom: 10px;">${debate.side_b_label}</h4>
+                            ${Components.debateComments(sideBComments, 'b')}
+                        </div>
+                    </div>
+                    <div class="debate-input-area" style="margin-top: 20px; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 12px;">
+                        <textarea id="debate-comment-text" placeholder="Add your argument..." rows="2" 
+                                  style="width: 100%; padding: 12px; background: rgba(255,255,255,0.05); border: 1px solid var(--border-light); border-radius: 8px; color: var(--text-main); resize: vertical;"></textarea>
+                        <button class="btn-primary" style="margin-top: 10px; width: 100%;" 
+                                onclick="window.App.addDebateComment('${debate.id}', '${debate.post_id}')">Post Argument</button>
+                    </div>
+                ` : ''}
+            `;
+        } catch (err) {
+            console.error('Error loading debate content:', err);
+            contentEl.innerHTML = '<p class="error">Could not load debate content</p>';
+        }
+    }
+
+    async joinDebateSide(debateId, side) {
+        if (!State.user) {
+            this.showToast('Please log in to join the debate');
+            return;
+        }
+
+        try {
+            await this.services.debates.joinDebateSide(debateId, State.user.id, side);
+            this.showToast(`Joined ${side === 'a' ? 'Side A' : 'Side B'}! 🎉`);
+            // Reload debate content
+            const debate = await this.services.debates.getDebateRoomById(debateId);
+            if (debate) {
+                await this.loadDebateContent(debate);
+            }
+        } catch (err) {
+            console.error('Error joining debate:', err);
+            this.showToast('Could not join debate: ' + err.message);
+        }
+    }
+
+    async switchDebateSide(debateId) {
+        // Get current side and switch
+        if (!State.user) return;
+        
+        try {
+            const participants = await this.services.debates.getDebateParticipants(debateId);
+            const userParticipant = participants.find(p => p.user_id === State.user.id);
+            const currentSide = userParticipant?.side;
+            const newSide = currentSide === 'a' ? 'b' : 'a';
+            
+            await this.services.debates.joinDebateSide(debateId, State.user.id, newSide);
+            this.showToast(`Switched to ${newSide === 'a' ? 'Side A' : 'Side B'}! 🔄`);
+            
+            // Reload debate
+            const debate = await this.services.debates.getDebateRoomById(debateId);
+            if (debate) {
+                await this.loadDebateContent(debate);
+            }
+        } catch (err) {
+            console.error('Error switching side:', err);
+            this.showToast('Could not switch side');
+        }
+    }
+
+    async addDebateComment(debateId, postId) {
+        const textEl = document.getElementById('debate-comment-text');
+        const text = textEl?.value?.trim();
+
+        if (!text) {
+            this.showToast('Please enter your argument');
+            return;
+        }
+
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
+
+        try {
+            // Get user's side
+            const participants = await this.services.debates.getDebateParticipants(debateId);
+            const userParticipant = participants.find(p => p.user_id === State.user.id);
+            
+            if (!userParticipant) {
+                this.showToast('Please join a side first');
+                return;
+            }
+
+            await this.services.debates.addDebateComment(debateId, postId, State.user.id, text, userParticipant.side);
+            this.showToast('Argument posted! 💬');
+            textEl.value = '';
+            
+            // Reload debate content
+            const debate = await this.services.debates.getDebateRoomById(debateId);
+            if (debate) {
+                await this.loadDebateContent(debate);
+            }
+        } catch (err) {
+            console.error('Error adding debate comment:', err);
+            this.showToast('Could not post argument: ' + err.message);
+        }
     }
 }
 

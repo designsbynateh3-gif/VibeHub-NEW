@@ -57,6 +57,7 @@ const Components = {
                         <button class="reaction-btn" data-type="admire" title="Admire">✨ <span>${reactions.admire || 0}</span></button>
                     </div>
                     <div class="actions-right">
+                        <button class="action-btn action-debate" onclick="window.App.showDebateModal('${p.id}')">🗳️ Debate</button>
                         <button class="action-btn action-comment" onclick="window.App.showCommentModal('${p.id}')">💬 <span>${p.engagement || 0}</span></button>
                     </div>
                 </div>
@@ -370,6 +371,104 @@ const Components = {
                         </div>
                     `).join('')}
                 </div>
+            </div>`;
+    },
+
+    // Debate Room Components
+    debateRoom(debate, stats, userSide = null) {
+        const sideAPercent = stats.total_participants > 0 ? Math.round((stats.side_a_count / stats.total_participants) * 100) : 50;
+        const sideBPercent = 100 - sideAPercent;
+        
+        return `
+            <div class="debate-room glass-panel">
+                <div class="debate-header">
+                    <h2 class="debate-title">${debate.title}</h2>
+                    <p class="debate-description">${debate.description || 'Join the debate!'}</p>
+                    <div class="debate-stats">
+                        <div class="stat-bar">
+                            <div class="stat-segment side-a" style="width: ${sideAPercent}%"></div>
+                            <div class="stat-segment side-b" style="width: ${sideBPercent}%"></div>
+                        </div>
+                        <div class="stat-labels">
+                            <span class="side-a-label">${debate.side_a_label}: ${stats.side_a_count}</span>
+                            <span class="total-participants">${stats.total_participants} participants</span>
+                            <span class="side-b-label">${debate.side_b_label}: ${stats.side_b_count}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                ${!userSide ? `
+                    <div class="debate-join-prompt">
+                        <p>Choose your side to participate:</p>
+                        <div class="debate-sides">
+                            <button class="btn-debate-side side-a" onclick="window.App.joinDebateSide('${debate.id}', 'a')">
+                                <span class="side-emoji">🅰️</span>
+                                <span class="side-name">${debate.side_a_label}</span>
+                            </button>
+                            <button class="btn-debate-side side-b" onclick="window.App.joinDebateSide('${debate.id}', 'b')">
+                                <span class="side-emoji">🅱️</span>
+                                <span class="side-name">${debate.side_b_label}</span>
+                            </button>
+                        </div>
+                    </div>
+                ` : `
+                    <div class="debate-your-side">
+                        <p>You're on <strong>${userSide === 'a' ? debate.side_a_label : debate.side_b_label}</strong></p>
+                        <button class="btn-secondary btn-small" onclick="window.App.switchDebateSide('${debate.id}')">Switch Side</button>
+                    </div>
+                `}
+            </div>`;
+    },
+
+    debateComments(comments, side) {
+        if (!comments || comments.length === 0) {
+            return `<div class="debate-empty"><p>No comments on this side yet. Be the first!</p></div>`;
+        }
+        
+        return `
+            <div class="debate-comments-side ${side}">
+                ${comments.map(c => `
+                    <div class="debate-comment">
+                        <img src="${c.users?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + c.user_id}" 
+                             class="debate-comment-avatar" alt="${c.users?.name || 'User'}">
+                        <div class="debate-comment-body">
+                            <div class="debate-comment-header">
+                                <strong>${c.users?.name || c.users?.username || 'User'}</strong>
+                                <span class="comment-time">${new Date(c.created_at).toLocaleString()}</span>
+                            </div>
+                            <p class="debate-comment-text">${c.text}</p>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>`;
+    },
+
+    debateModal(postId, debate = null) {
+        return `
+            <div class="debate-modal">
+                <div class="modal-header">
+                    <h2>${debate ? debate.title : 'Start a Debate'}</h2>
+                    <button onclick="window.App.closeModal()" style="background:none;border:none;color:white;font-size:1.5rem;cursor:pointer">✕</button>
+                </div>
+                ${!debate ? `
+                    <div class="debate-create-form" style="padding:20px">
+                        <input type="text" id="debate-title" placeholder="Debate topic..." 
+                               style="width:100%;padding:12px;margin-bottom:12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;color:var(--text-main)">
+                        <textarea id="debate-description" placeholder="Describe the debate..." rows="3"
+                                  style="width:100%;padding:12px;margin-bottom:12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;color:var(--text-main);resize:vertical"></textarea>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+                            <input type="text" id="debate-side-a" placeholder="Side A label" value="Side A"
+                                   style="padding:12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;color:var(--text-main)">
+                            <input type="text" id="debate-side-b" placeholder="Side B label" value="Side B"
+                                   style="padding:12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;color:var(--text-main)">
+                        </div>
+                        <button class="btn-primary" style="width:100%" onclick="window.App.createDebateRoom('${postId}')">Start Debate</button>
+                    </div>
+                ` : `
+                    <div id="debate-content" style="padding:20px">
+                        <div class="debate-loading">Loading debate...</div>
+                    </div>
+                `}
             </div>`;
     }
 };

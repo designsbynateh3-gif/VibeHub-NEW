@@ -1632,3 +1632,159 @@ export class VibeSignalsService {
         }
     }
 }
+
+// --- DEBATE SERVICE ---
+export class DebateService {
+    constructor() {}
+
+    async createDebateRoom(postId, title, description, sideALabel = 'Side A', sideBLabel = 'Side B', userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('debate_rooms')
+                .insert({
+                    post_id: postId,
+                    title,
+                    description,
+                    side_a_label: sideALabel,
+                    side_b_label: sideBLabel,
+                    created_by: userId
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error creating debate room:', error);
+            throw error;
+        }
+    }
+
+    async getDebateRoom(postId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('debate_rooms')
+                .select('*, users!inner (id, username, name, avatar_url)')
+                .eq('post_id', postId)
+                .eq('is_active', true)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error getting debate room:', error);
+            return null;
+        }
+    }
+
+    async getDebateRoomById(debateId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('debate_rooms')
+                .select('*, users!inner (id, username, name, avatar_url)')
+                .eq('id', debateId)
+                .eq('is_active', true)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error getting debate room by ID:', error);
+            return null;
+        }
+    }
+
+    async joinDebateSide(debateId, userId, side) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('debate_participants')
+                .upsert({
+                    debate_id: debateId,
+                    user_id: userId,
+                    side: side
+                }, {
+                    onConflict: 'debate_id,user_id'
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error joining debate side:', error);
+            throw error;
+        }
+    }
+
+    async getDebateParticipants(debateId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('debate_participants')
+                .select('*, users!inner (id, username, name, avatar_url)')
+                .eq('debate_id', debateId);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting debate participants:', error);
+            return [];
+        }
+    }
+
+    async getDebateStats(debateId) {
+        try {
+            const { data, error } = await supabaseClient
+                .rpc('get_debate_stats', { debate_uuid: debateId });
+
+            if (error) throw error;
+            return data || { side_a_count: 0, side_b_count: 0, total_participants: 0 };
+        } catch (error) {
+            console.error('Error getting debate stats:', error);
+            return { side_a_count: 0, side_b_count: 0, total_participants: 0 };
+        }
+    }
+
+    async getDebateComments(debateId, side = null) {
+        try {
+            let query = supabaseClient
+                .from('comments')
+                .select(`*, users!inner (id, username, name, avatar_url)`)
+                .eq('is_debate_comment', true)
+                .order('created_at', { ascending: true });
+
+            if (side) {
+                query = query.eq('debate_side', side);
+            }
+
+            const { data, error } = await query;
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting debate comments:', error);
+            return [];
+        }
+    }
+
+    async addDebateComment(debateId, postId, userId, content, side) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('comments')
+                .insert({
+                    post_id: postId,
+                    user_id: userId,
+                    text: content,
+                    is_debate_comment: true,
+                    debate_side: side
+                })
+                .select(`*, users!inner (id, username, name, avatar_url)`)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error adding debate comment:', error);
+            throw error;
+        }
+    }
+}
