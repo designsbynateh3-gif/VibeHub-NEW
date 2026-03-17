@@ -293,16 +293,35 @@ export class DataService {
         }
     }
 
-    async getComments(postId, limit = 50, offset = 0) {
+    async getComments(postId, parentId = null, limit = 50, offset = 0) {
         try {
-            const { data: comments, error } = await supabaseClient
+            let query = supabaseClient
                 .from('comments')
                 .select(`*, users!inner (id, username, name, avatar_url)`)
                 .eq('post_id', postId)
                 .order('created_at', { ascending: false })
                 .range(offset, offset + limit - 1);
+            
+            // If parentId is null, get top-level comments
+            // If parentId is provided, get replies to that comment
+            if (parentId === null) {
+                query = query.is('parent_id', null);
+            } else {
+                query = query.eq('parent_id', parentId);
+            }
+
+            const { data: comments, error } = await query;
 
             if (error) throw error;
+            
+            // For each top-level comment, fetch its replies
+            if (parentId === null && comments) {
+                for (let comment of comments) {
+                    const replies = await this.getComments(postId, comment.id, 20, 0);
+                    comment.replies = replies || [];
+                }
+            }
+            
             return comments || [];
         } catch (error) {
             console.error('Error getting comments:', error);
@@ -310,7 +329,7 @@ export class DataService {
         }
     }
 
-    async addComment(postId, userId, content, mediaFile = null) {
+    async addComment(postId, userId, content, mediaFile = null, parentId = null) {
         try {
             let mediaUrl = null;
 
@@ -335,7 +354,8 @@ export class DataService {
                     post_id: postId,
                     user_id: userId,
                     text: content,
-                    audio_url: mediaUrl
+                    audio_url: mediaUrl,
+                    parent_id: parentId || null
                 })
                 .select(`*, users!inner (id, username, name, avatar_url)`)
                 .single();
@@ -942,6 +962,39 @@ export class AdminService {
 
     async banUser(userId) {
         return await supabaseClient.from('users').update({ role: 'banned' }).eq('id', userId);
+    }
+
+    async getPostById(postId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('posts')
+                .select('*')
+                .eq('id', postId)
+                .single();
+            
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error getting post:', error);
+            return null;
+        }
+    }
+
+    async updatePost(postId, updates) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('posts')
+                .update(updates)
+                .eq('id', postId)
+                .select()
+                .single();
+            
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error updating post:', error);
+            throw error;
+        }
     }
 
     async deletePost(postId) {

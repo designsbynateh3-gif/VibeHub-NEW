@@ -1496,8 +1496,112 @@ class VibeApp {
 
     // FIXED: showPostMenu was wired in components but never defined
     showPostMenu(postId) {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        // Get post data
+        const postCard = document.querySelector(`.post-card[data-id="${postId}"]`);
+        const isOwnPost = postCard && postCard.dataset.userId === State.user?.id;
         const isAdmin = State.user?.role === 'admin';
-        this.showToast(isAdmin ? `Admin: Delete or manage post ${postId}` : 'Post options coming soon.');
+
+        content.innerHTML = `
+            <div class="modal-header">
+                <h2>Post Options</h2>
+                <button onclick="window.App.closeModal()" style="background:none;border:none;color:white;font-size:1.5rem;cursor:pointer">✕</button>
+            </div>
+            <div style="padding:20px;display:flex;flex-direction:column;gap:12px">
+                ${isOwnPost ? `
+                    <button class="btn-primary" onclick="window.App.editPost('${postId}')">✏️ Edit Post</button>
+                    <button class="btn-danger" onclick="window.App.deletePost('${postId}')">🗑️ Delete Post</button>
+                ` : ''}
+                ${isAdmin ? `
+                    <button class="btn-warning" onclick="window.App.handleDeletePost('${postId}')">🗑️ Admin: Delete Post</button>
+                    <button class="btn-secondary" onclick="window.App.handleBanUser('${postId}')">🚫 Admin: Ban User</button>
+                ` : ''}
+                ${!isOwnPost && !isAdmin ? `
+                    <button class="btn-secondary" onclick="window.App.reportPost('${postId}')">🚩 Report Post</button>
+                ` : ''}
+            </div>
+        `;
+        modal.classList.remove('hidden');
+        modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
+    }
+
+    async editPost(postId) {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        try {
+            // Get post data
+            const post = await this.services.data.getPostById(postId);
+            if (!post) {
+                this.showToast('Post not found');
+                return;
+            }
+
+            content.innerHTML = `
+                <div class="modal-header">
+                    <h2>Edit Your Vibe</h2>
+                    <button onclick="window.App.closeModal()" style="background:none;border:none;color:white;font-size:1.5rem;cursor:pointer">✕</button>
+                </div>
+                <div class="post-composer" style="padding:20px">
+                    <textarea id="edit-post-text" placeholder="What's your vibe?" style="width:100%;min-height:120px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:12px;padding:12px;color:var(--text-main);font-family:inherit;resize:vertical">${post.text || ''}</textarea>
+                    <div style="margin-top:15px;display:flex;justify-content:flex-end;gap:10px">
+                        <button class="btn-secondary" onclick="window.App.closeModal()">Cancel</button>
+                        <button class="btn-primary" onclick="window.App.savePostEdit('${postId}')">Save Changes</button>
+                    </div>
+                </div>
+            `;
+        } catch (err) {
+            console.error('Error loading post for edit:', err);
+            this.showToast('Could not load post');
+        }
+    }
+
+    async savePostEdit(postId) {
+        const textEl = document.getElementById('edit-post-text');
+        const text = textEl?.value?.trim();
+
+        if (!text) {
+            this.showToast('Post cannot be empty');
+            return;
+        }
+
+        try {
+            await this.services.data.updatePost(postId, { text });
+            this.showToast('Post updated! ✨');
+            this.closeModal();
+            // Refresh current view
+            if (State.currentView === 'home') {
+                this.renderView('home', false);
+            } else if (State.currentView === 'profile') {
+                this.renderView('profile', false);
+            }
+        } catch (err) {
+            console.error('Error updating post:', err);
+            this.showToast('Could not update post: ' + err.message);
+        }
+    }
+
+    async deletePost(postId) {
+        if (!confirm('Are you sure you want to delete this post?')) return;
+
+        try {
+            await this.services.data.deletePost(postId);
+            this.showToast('Post deleted');
+            this.closeModal();
+            // Refresh current view
+            if (State.currentView === 'home') {
+                this.renderView('home', false);
+            } else if (State.currentView === 'profile') {
+                this.renderView('profile', false);
+            }
+        } catch (err) {
+            console.error('Error deleting post:', err);
+            this.showToast('Could not delete post');
+        }
     }
 
     // Show comments modal
@@ -1519,6 +1623,9 @@ class VibeApp {
         const listEl = document.getElementById('comments-list');
         if (!listEl) return;
 
+        // Store postId for reply functionality
+        listEl.dataset.postId = postId;
+
         try {
             const comments = await this.services.data.getComments(postId);
             
@@ -1532,7 +1639,8 @@ class VibeApp {
                 displayName: c.users?.name || c.username || 'User',
                 avatar: c.users?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + c.user_id,
                 timestamp: this.services.data.formatTimestamp(c.created_at),
-                reactions: c.reactions || {}
+                reactions: c.reactions || {},
+                replies: c.replies || []
             }));
 
             listEl.innerHTML = formattedComments.length > 0
@@ -1544,7 +1652,7 @@ class VibeApp {
         }
     }
 
-    async submitComment(postId) {
+    async submitComment(postId, parentId = null) {
         const textEl = document.getElementById('comment-text');
         const audioEl = document.getElementById('comment-audio');
         const videoEl = document.getElementById('comment-video');
@@ -1564,12 +1672,16 @@ class VibeApp {
 
         try {
             const mediaFile = audioFile || videoFile;
-            await this.services.data.addComment(postId, State.user.id, text || '', mediaFile || null);
-            this.showToast('Response added! ✨');
+            await this.services.data.addComment(postId, State.user.id, text || '', mediaFile || null, parentId);
+            this.showToast(parentId ? 'Reply added! ✨' : 'Response added! ✨');
             this.loadComments(postId);
             textEl.value = '';
             if (audioEl) audioEl.value = '';
             if (videoEl) videoEl.value = '';
+            
+            // Clear reply context if it exists
+            const replyContext = document.getElementById('reply-context');
+            if (replyContext) replyContext.remove();
         } catch (err) {
             console.error('Error adding comment:', err);
             this.showToast('Could not add response: ' + err.message);
@@ -1577,7 +1689,60 @@ class VibeApp {
     }
 
     showReplyModal(commentId) {
-        this.showToast('Reply feature coming soon!');
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        // Get current post ID from the modal
+        const commentsList = document.getElementById('comments-list');
+        const postId = commentsList?.dataset?.postId;
+        if (!postId) {
+            this.showToast('Could not find post');
+            return;
+        }
+
+        // Add reply context to the input area
+        const inputArea = document.querySelector('.comment-input-area');
+        if (inputArea) {
+            // Remove any existing reply context
+            const existingContext = document.getElementById('reply-context');
+            if (existingContext) existingContext.remove();
+            
+            // Add reply indicator
+            const replyContext = document.createElement('div');
+            replyContext.id = 'reply-context';
+            replyContext.style.cssText = 'padding: 8px 12px; background: rgba(157, 80, 187, 0.2); border-radius: 8px; margin-bottom: 10px; font-size: 0.85rem; color: var(--text-dim); display: flex; justify-content: space-between; align-items: center;';
+            replyContext.innerHTML = `
+                <span>Replying to comment...</span>
+                <button onclick="window.App.cancelReply()" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.2rem;">✕</button>
+            `;
+            inputArea.insertBefore(replyContext, inputArea.firstChild);
+            
+            // Update submit button to handle reply
+            const submitBtn = inputArea.querySelector('button[onclick^="window.App.submitComment"]');
+            if (submitBtn) {
+                submitBtn.onclick = () => window.App.submitComment(postId, commentId);
+            }
+        }
+        
+        // Focus on text input
+        const textInput = document.getElementById('comment-text');
+        if (textInput) textInput.focus();
+    }
+
+    cancelReply() {
+        const replyContext = document.getElementById('reply-context');
+        if (replyContext) replyContext.remove();
+        
+        // Reset submit button
+        const submitBtn = document.querySelector('.comment-input-area button[onclick^="window.App.submitComment"]');
+        if (submitBtn) {
+            const commentsList = document.getElementById('comments-list');
+            const postId = commentsList?.dataset?.postId;
+            if (postId) {
+                submitBtn.onclick = () => window.App.submitComment(postId);
+            }
+        }
     }
 
     closeModal() {

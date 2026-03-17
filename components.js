@@ -4,16 +4,30 @@
  */
 
 const Components = {
+    getDominantMood(reactions) {
+        if (!reactions || Object.keys(reactions).length === 0) return null;
+        let maxCount = 0;
+        let dominantMood = null;
+        for (const [type, count] of Object.entries(reactions)) {
+            if (count > maxCount) {
+                maxCount = count;
+                dominantMood = type;
+            }
+        }
+        return dominantMood;
+    },
+
     post(p) {
         const mindStates = ['Elevated', 'Deep Focus', 'Creative Flow', 'Zen', 'Hyper-Active'];
         const randomState = mindStates[Math.floor(Math.random() * mindStates.length)];
         const reactions = p.reactions || {};
+        const dominantMood = this.getDominantMood(reactions);
 
         // FIXED: window.App.currentUser was undefined — VibeApp now has a currentUser getter
         const isAdmin = window.App?.getCurrentUser?.()?.role === 'admin';
 
         return `
-            <div class="post-card glass-panel ${p.isSponsored ? 'sponsored-ad' : ''}" data-id="${p.id}">
+            <div class="post-card glass-panel ${p.isSponsored ? 'sponsored-ad' : ''}" data-id="${p.id}" data-user-id="${p.userId}"${dominantMood ? ` data-mood="${dominantMood}"` : ''}>
                 ${p.isSponsored ? '<span class="ad-label">Sponsored Vibe</span>' : ''}
                 <div class="post-header">
                     <img src="${p.avatar}" class="user-avatar" alt="${p.displayName}" onerror="this.src='https://api.dicebear.com/7.x/avataaars/svg?seed=default'">
@@ -28,16 +42,23 @@ const Components = {
                 <div class="post-content">${p.content || ''}</div>
                 ${p.media ? `<img src="${p.media}" class="post-media" loading="lazy" onerror="this.style.display='none'">` : ''}
                 <div class="post-actions">
-                    <button class="reaction-btn" data-type="like">👍 <span>${reactions.like || 0}</span></button>
-                    <button class="reaction-btn" data-type="dislike">👎 <span>${reactions.dislike || 0}</span></button>
-                    <button class="reaction-btn" data-type="heat">🔥 <span>${reactions.heat || 0}</span></button>
-                    <button class="reaction-btn" data-type="admire">✨ <span>${reactions.admire || 0}</span></button>
-                    <button class="reaction-btn" data-type="cap">🧢 <span>${reactions.cap || 0}</span></button>
-                    <button class="reaction-btn" data-type="wild">🦁 <span>${reactions.wild || 0}</span></button>
-                    <button class="action-btn action-comment" onclick="window.App.showCommentModal('${p.id}')">💬 <span>${p.engagement || 0}</span></button>
-                    <button class="reaction-btn advanced-reactions" data-type="cold" title="Cold">🥶</button>
-                    <button class="reaction-btn advanced-reactions" data-type="mindblown" title="Neural Spark">🤯</button>
-                    <button class="reaction-btn advanced-reactions" data-type="respect" title="Deep Respect">🙏</button>
+                    <div class="reactions-row">
+                        <button class="reaction-btn" data-type="like" title="Like">👍 <span>${reactions.like || 0}</span></button>
+                        <button class="reaction-btn" data-type="dislike" title="Dislike">👎 <span>${reactions.dislike || 0}</span></button>
+                        <button class="reaction-btn" data-type="gross" title="Gross">🤢 <span>${reactions.gross || 0}</span></button>
+                        <button class="reaction-btn" data-type="heat" title="Heat">🔥 <span>${reactions.heat || 0}</span></button>
+                        <button class="reaction-btn" data-type="cold" title="Cold">🥶 <span>${reactions.cold || 0}</span></button>
+                        <button class="reaction-btn" data-type="wild" title="Wild">🦁 <span>${reactions.wild || 0}</span></button>
+                        <button class="reaction-btn" data-type="mindblown" title="Mind Blown">🤯 <span>${reactions.mindblown || 0}</span></button>
+                        <button class="reaction-btn" data-type="respect" title="Respect">🙏 <span>${reactions.respect || 0}</span></button>
+                        <button class="reaction-btn" data-type="relate" title="Relate">💯 <span>${reactions.relate || 0}</span></button>
+                        <button class="reaction-btn" data-type="cap" title="Cap">🧢 <span>${reactions.cap || 0}</span></button>
+                        <button class="reaction-btn" data-type="laugh" title="Laugh">😂 <span>${reactions.laugh || 0}</span></button>
+                        <button class="reaction-btn" data-type="admire" title="Admire">✨ <span>${reactions.admire || 0}</span></button>
+                    </div>
+                    <div class="actions-right">
+                        <button class="action-btn action-comment" onclick="window.App.showCommentModal('${p.id}')">💬 <span>${p.engagement || 0}</span></button>
+                    </div>
                 </div>
                 ${isAdmin ? `
                 <div class="admin-controls-inline">
@@ -82,10 +103,20 @@ const Components = {
 
     getReactionEmoji(type) {
         const emojis = {
-            like: '👍', dislike: '👎', heat: '🔥', admire: '✨',
-            cap: '🧢', wild: '🦁', cold: '🥶', mindblown: '🤯'
+            like: '👍', dislike: '👎', gross: '🤢', heat: '🔥',
+            cold: '🥶', wild: '🦁', mindblown: '🤯', respect: '🙏',
+            relate: '💯', cap: '🧢', laugh: '😂', admire: '✨'
         };
         return emojis[type] || '👍';
+    },
+
+    getReactionLabel(type) {
+        const labels = {
+            like: 'Like', dislike: 'Dislike', gross: 'Gross', heat: 'Heat',
+            cold: 'Cold', wild: 'Wild', mindblown: 'Mind Blown', respect: 'Respect',
+            relate: 'Relate', cap: 'Cap', laugh: 'Laugh', admire: 'Admire'
+        };
+        return labels[type] || type;
     },
 
     video(v) {
@@ -197,11 +228,23 @@ const Components = {
             </div>`;
     },
 
-    // Comment component
-    comment(c) {
+    // Comment component with nested replies support
+    comment(c, level = 0) {
         const reactions = c.reactions || {};
+        const hasReplies = c.replies && c.replies.length > 0;
+        const marginLeft = level > 0 ? `style="margin-left: ${level * 40}px"` : '';
+        
+        let repliesHtml = '';
+        if (hasReplies) {
+            repliesHtml = `
+                <div class="comment-replies">
+                    ${c.replies.map(reply => this.comment(reply, level + 1)).join('')}
+                </div>
+            `;
+        }
+        
         return `
-            <div class="comment-card" data-id="${c.id}">
+            <div class="comment-card" data-id="${c.id}" ${marginLeft}>
                 <img src="${c.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + c.userId}" 
                      class="comment-avatar" alt="${c.displayName}">
                 <div class="comment-body">
@@ -212,10 +255,23 @@ const Components = {
                     <div class="comment-text">${c.content || ''}</div>
                     ${c.audioUrl ? `<audio controls src="${c.audioUrl}" style="width:100%;margin:8px 0"></audio>` : ''}
                     <div class="comment-actions">
-                        <button class="reaction-btn" data-type="like">👍 <span>${reactions.like || 0}</span></button>
-                        <button class="reaction-btn" data-type="heat">🔥 <span>${reactions.heat || 0}</span></button>
+                        <div class="reactions-row">
+                            <button class="reaction-btn" data-type="like">👍 <span>${reactions.like || 0}</span></button>
+                            <button class="reaction-btn" data-type="dislike">👎 <span>${reactions.dislike || 0}</span></button>
+                            <button class="reaction-btn" data-type="gross">🤢 <span>${reactions.gross || 0}</span></button>
+                            <button class="reaction-btn" data-type="heat">🔥 <span>${reactions.heat || 0}</span></button>
+                            <button class="reaction-btn" data-type="cold">🥶 <span>${reactions.cold || 0}</span></button>
+                            <button class="reaction-btn" data-type="wild">🦁 <span>${reactions.wild || 0}</span></button>
+                            <button class="reaction-btn" data-type="mindblown">🤯 <span>${reactions.mindblown || 0}</span></button>
+                            <button class="reaction-btn" data-type="respect">🙏 <span>${reactions.respect || 0}</span></button>
+                            <button class="reaction-btn" data-type="relate">💯 <span>${reactions.relate || 0}</span></button>
+                            <button class="reaction-btn" data-type="cap">🧢 <span>${reactions.cap || 0}</span></button>
+                            <button class="reaction-btn" data-type="laugh">😂 <span>${reactions.laugh || 0}</span></button>
+                            <button class="reaction-btn" data-type="admire">✨ <span>${reactions.admire || 0}</span></button>
+                        </div>
                         <button class="action-btn" onclick="window.App.showReplyModal('${c.id}')">Reply</button>
                     </div>
+                    ${repliesHtml}
                 </div>
             </div>`;
     },
