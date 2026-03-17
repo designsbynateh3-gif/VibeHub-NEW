@@ -5401,3 +5401,111 @@ body {
     opacity: 0;
     transform: translateX(-20px);
 }
+
+/* --- NOTIFICATION TOASTS --- */
+
+@keyframes toastSlideDown {
+    0% {
+        transform: translateX(-50%) translateY(-100px);
+        opacity: 0;
+    }
+    100% {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes toastSlideUp {
+    0% {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+    }
+    100% {
+        transform: translateX(-50%) translateY(-100px);
+        opacity: 0;
+    }
+}
+
+@keyframes indicatorPulse {
+    0%, 100% {
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    }
+    50% {
+        box-shadow: 0 4px 25px rgba(157, 80, 187, 0.5);
+    }
+}
+
+.notification-toast {
+    transition: all 0.3s ease;
+}
+
+.notification-toast:hover {
+    transform: translateX(-50%) scale(1.02);
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.5);
+}
+
+.notification-toast-icon {
+    font-size: 1.8rem;
+    flex-shrink: 0;
+}
+
+.notification-toast-content {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.notification-toast-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--text-main);
+}
+
+.notification-toast-message {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+}
+
+.new-post-toast {
+    transition: all 0.3s ease;
+}
+
+.new-post-toast:hover {
+    transform: translateX(-50%) scale(1.05);
+}
+
+.new-post-toast-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+}
+
+.new-post-toast-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.new-post-toast-content {
+    font-size: 0.9rem;
+    color: var(--text-main);
+}
+
+.new-posts-indicator button {
+    background: rgba(255, 255, 255, 0.2);
+    border: none;
+    color: white;
+    padding: 5px 12px;
+    border-radius: 15px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.new-posts-indicator button:hover {
+    background: rgba(255, 255, 255, 0.3);
+    transform: scale(1.05);
+}

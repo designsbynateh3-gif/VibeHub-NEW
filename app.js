@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, supabaseClient } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -79,19 +79,240 @@ class VibeApp {
         }, 2000);
     }
 
-    // Setup realtime subscriptions for posts
+    // Setup realtime subscriptions
     setupRealtime() {
         try {
+            // Subscribe to new posts
             this.services.data.subscribeToPosts((newPost) => {
                 console.log('New post received:', newPost);
+                // Show toast notification
+                this.showNewPostToast(newPost);
                 // Refresh timeline if on home
-                if (State.currentView === 'home') {
-                    this.navigate('home');
+                if (State.currentView === 'home' && State.currentHomeTab === 'vibeline') {
+                    this.showNewPostsIndicator();
                 }
             });
+            
+            // Subscribe to notifications
+            if (State.user) {
+                this.subscribeToNotifications();
+            }
         } catch (err) {
             console.warn('Realtime setup failed:', err);
         }
+    }
+    
+    subscribeToNotifications() {
+        if (!State.user) return;
+        
+        try {
+            const subscription = supabaseClient
+                .channel('notifications')
+                .on('postgres_changes', {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'notifications',
+                    filter: `user_id=eq.${State.user.id}`
+                }, (payload) => {
+                    console.log('New notification:', payload.new);
+                    this.handleNewNotification(payload.new);
+                })
+                .subscribe();
+            
+            // Store subscription for cleanup
+            this.notificationSubscription = subscription;
+        } catch (err) {
+            console.error('Error subscribing to notifications:', err);
+        }
+    }
+    
+    handleNewNotification(notification) {
+        // Show toast
+        this.showNotificationToast(notification);
+        
+        // Update badge counts
+        this.updateNotificationBadges();
+        
+        // Play sound if enabled
+        if (window.App?.playSound) {
+            window.App.playSound('notification');
+        }
+    }
+    
+    showNotificationToast(notification) {
+        const icons = {
+            friend_request: '🤝',
+            friend_accepted: '✨',
+            comment: '💬',
+            message: '✉️',
+            like: '❤️',
+            mention: '@'
+        };
+        
+        const icon = icons[notification.type] || '🔔';
+        
+        const toast = document.createElement('div');
+        toast.className = 'notification-toast glass-panel';
+        toast.innerHTML = `
+            <div class="notification-toast-icon">${icon}</div>
+            <div class="notification-toast-content">
+                <div class="notification-toast-title">${notification.title}</div>
+                <div class="notification-toast-message">${notification.message}</div>
+            </div>
+        `;
+        
+        toast.style.cssText = `
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 15px 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(157, 80, 187, 0.3);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+            animation: toastSlideDown 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            cursor: pointer;
+            min-width: 300px;
+            max-width: 90vw;
+        `;
+        
+        // Click to navigate
+        toast.addEventListener('click', () => {
+            this.navigateToNotificationSource(notification);
+            toast.remove();
+        });
+        
+        document.body.appendChild(toast);
+        
+        // Auto remove after 5 seconds
+        setTimeout(() => {
+            toast.style.animation = 'toastSlideUp 0.3s ease forwards';
+            setTimeout(() => toast.remove(), 300);
+        }, 5000);
+    }
+    
+    navigateToNotificationSource(notification) {
+        switch(notification.type) {
+            case 'friend_request':
+            case 'friend_accepted':
+                this.navigate('friends');
+                break;
+            case 'comment':
+            case 'like':
+                if (notification.reference_id) {
+                    this.showCommentModal(notification.reference_id);
+                }
+                break;
+            case 'message':
+                if (notification.reference_id) {
+                    // Open conversation
+                    this.navigate('messages');
+                }
+                break;
+            default:
+                this.navigate('notifications');
+        }
+    }
+    
+    async updateNotificationBadges() {
+        if (!State.user) return;
+        
+        try {
+            const count = await this.services.notifications.getUnreadCount(State.user.id);
+            
+            // Update top bar badge
+            const topBadge = document.getElementById('notif-badge');
+            if (topBadge) {
+                topBadge.textContent = count;
+                topBadge.classList.toggle('hidden', count === 0);
+            }
+            
+            // Update sidebar badge
+            const sidebarBadge = document.getElementById('sidebar-notif-badge');
+            if (sidebarBadge) {
+                sidebarBadge.textContent = count;
+                sidebarBadge.classList.toggle('hidden', count === 0);
+            }
+        } catch (err) {
+            console.error('Error updating notification badges:', err);
+        }
+    }
+    
+    showNewPostToast(post) {
+        const toast = document.createElement('div');
+        toast.className = 'new-post-toast glass-panel';
+        toast.innerHTML = `
+            <div class="new-post-toast-avatar">
+                <img src="${post.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'}" alt="">
+            </div>
+            <div class="new-post-toast-content">
+                <strong>${post.displayName || 'Someone'}</strong> just posted
+            </div>
+        `;
+        
+        toast.style.cssText = `
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 18px;
+            border-radius: 25px;
+            cursor: pointer;
+            animation: toastSlideDown 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        `;
+        
+        toast.addEventListener('click', () => {
+            this.navigate('home');
+            toast.remove();
+        });
+        
+        document.body.appendChild(toast);
+        
+        setTimeout(() => {
+            toast.style.animation = 'toastSlideUp 0.3s ease forwards';
+            setTimeout(() => toast.remove(), 300);
+        }, 4000);
+    }
+    
+    showNewPostsIndicator() {
+        const feed = document.getElementById('post-feed');
+        if (!feed) return;
+        
+        // Check if indicator already exists
+        if (feed.querySelector('.new-posts-indicator')) return;
+        
+        const indicator = document.createElement('div');
+        indicator.className = 'new-posts-indicator';
+        indicator.innerHTML = `
+            <span>🆕 New posts available</span>
+            <button onclick="window.App.renderHomeFeed('vibeline')">Load</button>
+        `;
+        
+        indicator.style.cssText = `
+            position: sticky;
+            top: 10px;
+            z-index: 100;
+            background: linear-gradient(135deg, rgba(157, 80, 187, 0.9), rgba(255, 100, 50, 0.9));
+            padding: 10px 15px;
+            border-radius: 25px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            animation: indicatorPulse 2s ease-in-out infinite;
+        `;
+        
+        feed.insertBefore(indicator, feed.firstChild);
     }
 
     // Particle Background System
