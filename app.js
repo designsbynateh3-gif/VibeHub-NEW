@@ -199,6 +199,12 @@ class VibeApp {
 
     navigate(view) {
         if (State.currentView === view && window.location.hash === `#${view}`) return;
+        
+        // Clear viewingUserId when navigating away from profile
+        if (view !== 'profile') {
+            State.viewingUserId = null;
+        }
+        
         history.pushState({ view }, '', `#${view}`);
         this.renderView(view);
     }
@@ -267,8 +273,18 @@ class VibeApp {
                     break;
                 }
                 case 'profile': {
-                    container.innerHTML = this.getProfileHTML(State.user);
-                    this.attachProfileEvents();
+                    if (State.viewingUserId && State.viewingUserId !== State.user?.id) {
+                        const profileUser = await this.services.data.getUserById(State.viewingUserId);
+                        if (profileUser) {
+                            container.innerHTML = this.getProfileHTML(profileUser);
+                            this.attachProfileEvents();
+                        } else {
+                            container.innerHTML = '<div class="error-view"><h2>User not found</h2></div>';
+                        }
+                    } else {
+                        container.innerHTML = this.getProfileHTML(State.user);
+                        this.attachProfileEvents();
+                    }
                     break;
                 }
                 case 'settings': {
@@ -1313,6 +1329,12 @@ class VibeApp {
     }
 
     viewProfile(userId) {
+        State.viewingUserId = userId;
+        this.navigate('profile');
+    }
+
+    navigateToOwnProfile() {
+        State.viewingUserId = null;
         this.navigate('profile');
     }
 

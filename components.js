@@ -30,13 +30,16 @@ const Components = {
             <div class="post-card glass-panel ${p.isSponsored ? 'sponsored-ad' : ''}" data-id="${p.id}" data-user-id="${p.userId}"${dominantMood ? ` data-mood="${dominantMood}"` : ''}>
                 ${p.isSponsored ? '<span class="ad-label">Sponsored Vibe</span>' : ''}
                 <div class="post-header">
-                    <img src="${p.avatar}" class="user-avatar" alt="${p.displayName}" onerror="this.src='https://api.dicebear.com/7.x/avataaars/svg?seed=default'">
-                    <div class="user-info">
+                    <img src="${p.avatar}" class="user-avatar" alt="${p.displayName}" 
+                         onclick="window.App.viewProfile('${p.userId}')" 
+                         style="cursor: pointer;"
+                         onerror="this.src='https://api.dicebear.com/7.x/avataaars/svg?seed=default'">
+                    <div class="user-info" onclick="window.App.viewProfile('${p.userId}')" style="cursor: pointer;">
                         <span class="name">${p.displayName} <span class="mind-state" title="Current Neural State">${randomState}</span></span>
                         <span class="handle">@${p.handle} • ${p.timestamp}</span>
                     </div>
                     <div class="post-options">
-                        <button class="more-options" onclick="window.App.showPostMenu('${p.id}')">•••</button>
+                        <button class="more-options" onclick="event.stopPropagation(); window.App.showPostMenu('${p.id}')">•••</button>
                     </div>
                 </div>
                 <div class="post-content">${p.content || ''}</div>
