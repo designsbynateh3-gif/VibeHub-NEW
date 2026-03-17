@@ -2879,12 +2879,78 @@ class VibeApp {
             hamburgerBtn?.classList.add('active');
             // Prevent body scroll when menu is open
             document.body.style.overflow = 'hidden';
+            // Update sidebar user profile
+            this.updateSidebarUserProfile();
+            // Update active tab
+            this.updateSidebarActiveTab();
         } else {
             sidebar.classList.add('hidden');
             hamburgerBtn?.classList.remove('active');
             // Restore body scroll
             document.body.style.overflow = '';
         }
+    }
+    
+    async updateSidebarUserProfile() {
+        if (!State.user) return;
+        
+        try {
+            // Update avatar
+            const avatarEl = document.getElementById('sidebar-user-avatar');
+            if (avatarEl) {
+                avatarEl.src = State.user.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${State.user.id}`;
+            }
+            
+            // Update name and handle
+            const nameEl = document.getElementById('sidebar-user-name');
+            const handleEl = document.getElementById('sidebar-user-handle');
+            if (nameEl) nameEl.textContent = State.user.name || State.user.username || 'User';
+            if (handleEl) handleEl.textContent = `@${State.user.username || 'user'}`;
+            
+            // Update stats
+            const postsEl = document.getElementById('sidebar-posts-count');
+            const connectionsEl = document.getElementById('sidebar-connections-count');
+            
+            if (postsEl) {
+                const postCount = await this.services.data.getUserPostCount(State.user.id);
+                postsEl.textContent = `${postCount} posts`;
+            }
+            
+            if (connectionsEl) {
+                const friendCount = await this.services.friends.getFriendsCount(State.user.id);
+                connectionsEl.textContent = `${friendCount} connections`;
+            }
+            
+            // Update vibe aura
+            const auraEl = document.getElementById('sidebar-user-aura');
+            if (auraEl) {
+                const userVibe = await this.calculateUserVibe(State.user.id);
+                auraEl.className = `sidebar-user-aura ${userVibe.type}`;
+            }
+            
+            // Add click handler to navigate to profile
+            const profileSection = document.getElementById('sidebar-user-profile');
+            if (profileSection) {
+                profileSection.onclick = () => {
+                    this.navigate('profile');
+                    this.toggleMobileMenu();
+                };
+            }
+        } catch (err) {
+            console.error('Error updating sidebar profile:', err);
+        }
+    }
+    
+    updateSidebarActiveTab() {
+        const currentView = State.currentView;
+        document.querySelectorAll('.sidebar-link').forEach(link => {
+            const linkView = link.dataset.view;
+            if (linkView === currentView) {
+                link.classList.add('active');
+            } else {
+                link.classList.remove('active');
+            }
+        });
     }
 
     async submitPost() {

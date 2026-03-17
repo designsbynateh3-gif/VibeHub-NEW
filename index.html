@@ -153,26 +153,89 @@
         <div id="mobile-sidebar" class="hidden">
             <div class="mobile-sidebar-backdrop" onclick="window.App.toggleMobileMenu()"></div>
             <div class="mobile-sidebar-content glass-panel">
-                <div class="mobile-sidebar-header">
-                    <h3>Menu</h3>
-                    <button class="close-sidebar-btn" onclick="window.App.toggleMobileMenu()">✕</button>
+                <!-- User Mini Profile -->
+                <div class="sidebar-user-profile" id="sidebar-user-profile">
+                    <div class="sidebar-user-avatar-container">
+                        <div class="sidebar-user-aura" id="sidebar-user-aura"></div>
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=default" 
+                             class="sidebar-user-avatar" 
+                             id="sidebar-user-avatar"
+                             alt="Profile">
+                    </div>
+                    <div class="sidebar-user-info">
+                        <h4 class="sidebar-user-name" id="sidebar-user-name">Loading...</h4>
+                        <p class="sidebar-user-handle" id="sidebar-user-handle">@user</p>
+                        <div class="sidebar-user-stats">
+                            <span id="sidebar-posts-count">0 posts</span>
+                            <span>•</span>
+                            <span id="sidebar-connections-count">0 connections</span>
+                        </div>
+                    </div>
                 </div>
-                <div class="mobile-sidebar-links">
-                    <button class="sidebar-link" onclick="window.App.navigate('profile'); window.App.toggleMobileMenu();">
-                        <span class="icon">👤</span> Profile
-                    </button>
-                    <button class="sidebar-link" onclick="window.App.navigate('messages'); window.App.toggleMobileMenu();">
-                        <span class="icon">✉️</span> Messages
-                    </button>
-                    <button class="sidebar-link" onclick="window.App.navigate('friends'); window.App.toggleMobileMenu();">
-                        <span class="icon">🤝</span> Friends
-                    </button>
-                    <button class="sidebar-link" onclick="window.App.navigate('communities'); window.App.toggleMobileMenu();">
-                        <span class="icon">🗳️</span> Debate
-                    </button>
-                    <button class="sidebar-link" onclick="window.App.navigate('settings'); window.App.toggleMobileMenu();">
-                        <span class="icon">⚙️</span> Settings
-                    </button>
+
+                <button class="close-sidebar-btn" onclick="window.App.toggleMobileMenu()">✕</button>
+                
+                <div class="mobile-sidebar-scroll">
+                    <!-- Core Navigation -->
+                    <div class="sidebar-section">
+                        <h5 class="sidebar-section-title">Core</h5>
+                        <div class="mobile-sidebar-links">
+                            <button class="sidebar-link active" data-view="home" onclick="window.App.navigate('home'); window.App.toggleMobileMenu();">
+                                <span class="icon">🏠</span> Home
+                            </button>
+                            <button class="sidebar-link" data-view="search" onclick="window.App.navigate('search'); window.App.toggleMobileMenu();">
+                                <span class="icon">🔍</span> Search
+                            </button>
+                            <button class="sidebar-link" data-view="notifications" onclick="window.App.navigate('notifications'); window.App.toggleMobileMenu();">
+                                <span class="icon">🔔</span> Notifications
+                                <span class="sidebar-badge hidden" id="sidebar-notif-badge">0</span>
+                            </button>
+                            <button class="sidebar-link" data-view="messages" onclick="window.App.navigate('messages'); window.App.toggleMobileMenu();">
+                                <span class="icon">✉️</span> Messages
+                            </button>
+                            <button class="sidebar-link" data-view="profile" onclick="window.App.navigate('profile'); window.App.toggleMobileMenu();">
+                                <span class="icon">👤</span> Profile
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Platform Features -->
+                    <div class="sidebar-section">
+                        <h5 class="sidebar-section-title">Platform</h5>
+                        <div class="mobile-sidebar-links">
+                            <button class="sidebar-link" data-view="friends" onclick="window.App.navigate('friends'); window.App.toggleMobileMenu();">
+                                <span class="icon">🤝</span> Friends
+                            </button>
+                            <button class="sidebar-link" data-view="syncrooms" onclick="window.App.navigate('syncrooms'); window.App.toggleMobileMenu();">
+                                <span class="icon">💬</span> Sync Rooms
+                            </button>
+                            <button class="sidebar-link" data-view="communities" onclick="window.App.navigate('communities'); window.App.toggleMobileMenu();">
+                                <span class="icon">🗳️</span> Debate Rooms
+                            </button>
+                            <button class="sidebar-link" data-view="vibematch" onclick="window.App.navigate('vibematch'); window.App.toggleMobileMenu();">
+                                <span class="icon">⚡</span> Vibe Match
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- System -->
+                    <div class="sidebar-section">
+                        <h5 class="sidebar-section-title">System</h5>
+                        <div class="mobile-sidebar-links">
+                            <button class="sidebar-link" data-view="settings" onclick="window.App.navigate('settings'); window.App.toggleMobileMenu();">
+                                <span class="icon">⚙️</span> Settings
+                            </button>
+                            <button class="sidebar-link" data-view="rules" onclick="window.App.navigate('rules'); window.App.toggleMobileMenu();">
+                                <span class="icon">📜</span> Rules
+                            </button>
+                            <button class="sidebar-link" data-view="help" onclick="window.App.showToast('Help & Support coming soon!'); window.App.toggleMobileMenu();">
+                                <span class="icon">❓</span> Help
+                            </button>
+                            <button class="sidebar-link logout-link" onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin());">
+                                <span class="icon">🚪</span> Logout
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
