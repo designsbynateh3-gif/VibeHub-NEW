@@ -4694,3 +4694,437 @@ body {
     border-color: var(--primary-orange);
     box-shadow: 0 5px 15px rgba(157, 80, 187, 0.4);
 }
+
+/* --- DRAMATIC REACTION ANIMATIONS --- */
+
+/* Stage One: Full-screen dramatic emoji burst */
+.reaction-stage-one {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 10000;
+    animation: stageOneFade 600ms ease-out forwards;
+    pointer-events: none;
+}
+
+@keyframes stageOneFade {
+    0% {
+        opacity: 0;
+    }
+    20% {
+        opacity: 1;
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+
+.stage-one-emoji {
+    font-size: 200px;
+    filter: drop-shadow(0 0 50px currentColor);
+    will-change: transform, opacity;
+}
+
+/* Reaction-specific animations for Stage One */
+
+/* Like: Clean pop with rotation */
+.anim-like {
+    animation: animLike 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #3b82f6;
+}
+
+@keyframes animLike {
+    0% {
+        transform: scale(0) rotate(-30deg);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(2.2) rotate(10deg);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.5) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+/* Dislike: Sharp, angular movement */
+.anim-dislike {
+    animation: animDislike 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #ef4444;
+}
+
+@keyframes animDislike {
+    0% {
+        transform: scale(0) rotate(30deg);
+        opacity: 0;
+    }
+    40% {
+        transform: scale(2.3) rotate(-15deg);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.5) rotate(5deg);
+        opacity: 0;
+    }
+}
+
+/* Gross: Wobble effect */
+.anim-gross {
+    animation: animGross 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #22c55e;
+}
+
+@keyframes animGross {
+    0% {
+        transform: scale(0) rotate(-10deg);
+        opacity: 0;
+    }
+    25% {
+        transform: scale(2.1) rotate(5deg);
+    }
+    50% {
+        transform: scale(2.0) rotate(-5deg);
+    }
+    75% {
+        transform: scale(1.9) rotate(3deg);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.5) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+/* Heat: Intense fire burst */
+.anim-heat {
+    animation: animHeat 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #f97316;
+    filter: drop-shadow(0 0 80px #f97316) drop-shadow(0 0 40px #f97316);
+}
+
+@keyframes animHeat {
+    0% {
+        transform: scale(0) rotate(-45deg);
+        opacity: 0;
+    }
+    30% {
+        transform: scale(2.5) rotate(20deg);
+        opacity: 1;
+    }
+    60% {
+        transform: scale(2.2) rotate(-10deg);
+    }
+    100% {
+        transform: scale(1.8) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+/* Cold: Smooth, icy formation */
+.anim-cold {
+    animation: animCold 700ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    color: #06b6d4;
+    filter: drop-shadow(0 0 60px #06b6d4) drop-shadow(0 0 30px #06b6d4);
+}
+
+@keyframes animCold {
+    0% {
+        transform: scale(0) rotate(0deg);
+        opacity: 0;
+    }
+    40% {
+        transform: scale(2.0) rotate(-5deg);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.6) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+/* Wild: Erratic, energetic */
+.anim-wild {
+    animation: animWild 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #a855f7;
+    filter: drop-shadow(0 0 70px #a855f7);
+}
+
+@keyframes animWild {
+    0% {
+        transform: scale(0) rotate(-60deg);
+        opacity: 0;
+    }
+    20% {
+        transform: scale(2.3) rotate(30deg);
+    }
+    40% {
+        transform: scale(2.1) rotate(-20deg);
+    }
+    60% {
+        transform: scale(1.9) rotate(15deg);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.7) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+/* Mind Blown: Explosive expansion */
+.anim-mindblown {
+    animation: animMindBlown 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #8b5cf6;
+    filter: drop-shadow(0 0 90px #8b5cf6) drop-shadow(0 0 45px #8b5cf6);
+}
+
+@keyframes animMindBlown {
+    0% {
+        transform: scale(0);
+        opacity: 0;
+    }
+    30% {
+        transform: scale(2.8);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(2.4);
+    }
+    100% {
+        transform: scale(2.0);
+        opacity: 0;
+    }
+}
+
+/* Respect: Dignified pulse */
+.anim-respect {
+    animation: animRespect 700ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    color: #eab308;
+    filter: drop-shadow(0 0 60px #eab308);
+}
+
+@keyframes animRespect {
+    0% {
+        transform: scale(0);
+        opacity: 0;
+    }
+    30% {
+        transform: scale(2.0);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.8);
+    }
+    70% {
+        transform: scale(1.9);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.7);
+        opacity: 0;
+    }
+}
+
+/* Relate: Solid, grounded */
+.anim-relate {
+    animation: animRelate 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #14b8a6;
+}
+
+@keyframes animRelate {
+    0% {
+        transform: scale(0) translateY(50px);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(2.2) translateY(-20px);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.6) translateY(0);
+        opacity: 0;
+    }
+}
+
+/* Cap: Quick snap */
+.anim-cap {
+    animation: animCap 500ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    color: #dc2626;
+}
+
+@keyframes animCap {
+    0% {
+        transform: scale(0) rotate(45deg);
+        opacity: 0;
+    }
+    40% {
+        transform: scale(2.4) rotate(-15deg);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.8) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+/* Laugh: Bouncy, joyful */
+.anim-laugh {
+    animation: animLaugh 700ms cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
+    color: #facc15;
+    filter: drop-shadow(0 0 50px #facc15);
+}
+
+@keyframes animLaugh {
+    0% {
+        transform: scale(0) rotate(-10deg);
+        opacity: 0;
+    }
+    30% {
+        transform: scale(2.2) rotate(10deg);
+    }
+    50% {
+        transform: scale(2.0) rotate(-5deg);
+    }
+    70% {
+        transform: scale(1.9) rotate(3deg);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.6) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+/* Admire: Elegant rise */
+.anim-admire {
+    animation: animAdmire 700ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    color: #ec4899;
+    filter: drop-shadow(0 0 70px #ec4899) drop-shadow(0 0 35px #ec4899);
+}
+
+@keyframes animAdmire {
+    0% {
+        transform: scale(0) translateY(100px);
+        opacity: 0;
+    }
+    40% {
+        transform: scale(2.2) translateY(-30px);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.7) translateY(-10px);
+        opacity: 0;
+    }
+}
+
+/* Stage Two: Emoji + label float */
+.reaction-stage-two {
+    position: fixed;
+    z-index: 10001;
+    pointer-events: none;
+    animation: stageTwoFloat 800ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes stageTwoFloat {
+    0% {
+        transform: translateY(0) scale(0.5);
+        opacity: 0;
+    }
+    30% {
+        transform: translateY(-30px) scale(1.2);
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(-80px) scale(1);
+        opacity: 0;
+    }
+}
+
+.stage-two-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: rgba(0, 0, 0, 0.8);
+    padding: 20px 30px;
+    border-radius: 20px;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.stage-two-emoji {
+    font-size: 60px;
+    filter: drop-shadow(0 0 20px currentColor);
+}
+
+.stage-two-label {
+    font-size: 1.2rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    text-shadow: 0 0 20px currentColor;
+}
+
+/* Energy Build Effect */
+.post-card.energy-build {
+    animation: energyPulse 0.5s ease-in-out infinite;
+}
+
+@keyframes energyPulse {
+    0%, 100% {
+        box-shadow: 0 0 30px rgba(249, 115, 22, 0.4);
+    }
+    50% {
+        box-shadow: 0 0 50px rgba(249, 115, 22, 0.7), 0 0 80px rgba(249, 115, 22, 0.4);
+    }
+}
+
+/* Trending Badge */
+.trending-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    background: linear-gradient(135deg, #f97316, #dc2626);
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: white;
+    animation: trendingPulse 1.5s ease-in-out infinite;
+    margin-right: 10px;
+}
+
+@keyframes trendingPulse {
+    0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 10px rgba(249, 115, 22, 0.5);
+    }
+    50% {
+        transform: scale(1.05);
+        box-shadow: 0 0 20px rgba(249, 115, 22, 0.8);
+    }
+}
+
+/* Multi-reaction blended glow */
+.post-card.blended-glow {
+    animation: blendedGlow 4s ease-in-out infinite;
+}
+
+@keyframes blendedGlow {
+    0%, 100% {
+        filter: hue-rotate(0deg);
+    }
+    50% {
+        filter: hue-rotate(30deg);
+    }
+}

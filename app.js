@@ -2182,6 +2182,11 @@ class VibeApp {
         postCard.classList.remove('glow-exit');
         postCard.classList.add('active-glow', 'glow-enter');
         
+        // Apply blended glow for multiple reactions
+        if (reactionTypes.length > 1) {
+            this.applyBlendedGlow(postCard, reactionTypes);
+        }
+        
         // Remove enter animation class after animation completes
         setTimeout(() => {
             postCard.classList.remove('glow-enter');
@@ -2220,18 +2225,30 @@ class VibeApp {
         if (reactionTypes.length === 0) return 'like'; // Default
         if (reactionTypes.length === 1) return reactionTypes[0];
         
-        // Check for specific combinations
-        const hasHeat = reactionTypes.includes('heat');
-        const hasWild = reactionTypes.includes('wild');
-        const hasMindblown = reactionTypes.includes('mindblown');
+        // For multiple reactions, return 'mixed' for CSS handling
+        // The actual blended color will be applied via inline style
+        return 'mixed';
+    }
+    
+    applyBlendedGlow(postCard, reactionTypes) {
+        if (reactionTypes.length <= 1) return;
         
-        // If multiple high-energy reactions, use mixed
-        if ((hasHeat && hasWild) || (hasHeat && hasMindblown) || (hasWild && hasMindblown)) {
-            return 'mixed';
+        // Calculate blended color
+        const blendedColor = this.blendReactionColors(reactionTypes);
+        
+        // Apply as CSS custom property for dynamic glow
+        postCard.style.setProperty('--blended-glow-color', blendedColor);
+        postCard.classList.add('blended-glow');
+        
+        // Update the glow effect with blended color
+        const glowElement = postCard.querySelector('::before');
+        if (glowElement) {
+            postCard.style.boxShadow = `
+                0 0 40px ${blendedColor},
+                0 0 80px ${blendedColor}80,
+                inset 0 0 20px ${blendedColor}20
+            `;
         }
-        
-        // Otherwise use the first active reaction
-        return reactionTypes[0];
     }
 
     attachProfileEvents() {
@@ -3008,62 +3025,220 @@ class VibeApp {
     }
 
     triggerReactionPopup(x, y, emoji, type) {
-        const label = Components.getReactionLabel ? Components.getReactionLabel(type) : type;
+        const label = this.getReactionLabel(type);
+        const color = this.getReactionColor(type);
         
-        // PRIMARY ANIMATION: Pop from tap location
-        const tapPopup = document.createElement('div');
-        tapPopup.className = `reaction-popup-from-tap ${type}`;
-        tapPopup.textContent = emoji;
-        tapPopup.style.left = `${x - 20}px`;
-        tapPopup.style.top = `${y - 40}px`;
-        document.body.appendChild(tapPopup);
+        // STAGE 1: Full-screen dramatic emoji burst (0-600ms)
+        this.showStageOneAnimation(emoji, type, color);
         
-        // SECONDARY ANIMATION: Badge near post (positioned relative to viewport)
-        const badge = document.createElement('div');
-        badge.className = `reaction-feedback-badge ${type}`;
-        badge.innerHTML = `
-            <span class="badge-emoji">${emoji}</span>
-            <span class="badge-label">${label}</span>
-        `;
+        // STAGE 2: Emoji + label float up (600ms-1400ms)
+        setTimeout(() => {
+            this.showStageTwoAnimation(emoji, label, type, color, x, y);
+        }, 600);
         
-        // Position badge above the tap location
-        badge.style.left = `${Math.min(Math.max(x - 50, 10), window.innerWidth - 120)}px`;
-        badge.style.top = `${Math.max(y - 100, 60)}px`;
-        document.body.appendChild(badge);
+        // Track reaction for energy build effect
+        this.trackReactionForEnergyBuild(type);
         
         // Play sound effect if available
         if (window.App?.playSound) {
             window.App.playSound('reaction');
         }
+    }
+    
+    showStageOneAnimation(emoji, type, color) {
+        const stageOne = document.createElement('div');
+        stageOne.className = `reaction-stage-one ${type}`;
+        stageOne.innerHTML = `<div class="stage-one-emoji">${emoji}</div>`;
         
-        // Cleanup animations
+        // Apply unique animation based on reaction type
+        const animationClass = this.getReactionAnimationClass(type);
+        stageOne.querySelector('.stage-one-emoji').classList.add(animationClass);
+        
+        document.body.appendChild(stageOne);
+        
+        // Remove after animation completes
         setTimeout(() => {
-            tapPopup.remove();
+            stageOne.remove();
+        }, 600);
+    }
+    
+    showStageTwoAnimation(emoji, label, type, color, x, y) {
+        const stageTwo = document.createElement('div');
+        stageTwo.className = `reaction-stage-two ${type}`;
+        stageTwo.innerHTML = `
+            <div class="stage-two-content">
+                <div class="stage-two-emoji">${emoji}</div>
+                <div class="stage-two-label" style="color: ${color}">${label.toUpperCase()}!</div>
+            </div>
+        `;
+        
+        // Position near tap location but ensure it's on screen
+        const posX = Math.min(Math.max(x - 60, 20), window.innerWidth - 140);
+        const posY = Math.max(y - 80, 80);
+        
+        stageTwo.style.left = `${posX}px`;
+        stageTwo.style.top = `${posY}px`;
+        
+        document.body.appendChild(stageTwo);
+        
+        // Remove after animation
+        setTimeout(() => {
+            stageTwo.remove();
         }, 800);
+    }
+    
+    getReactionLabel(type) {
+        const labels = {
+            like: 'Like',
+            dislike: 'Dislike',
+            gross: 'Gross',
+            heat: 'Heat',
+            cold: 'Cold',
+            wild: 'Wild',
+            mindblown: 'Mind Blown',
+            respect: 'Respect',
+            relate: 'Relate',
+            cap: 'Cap',
+            laugh: 'Laugh',
+            admire: 'Admire'
+        };
+        return labels[type] || type;
+    }
+    
+    getReactionColor(type) {
+        const colors = {
+            like: '#3b82f6',
+            dislike: '#ef4444',
+            gross: '#22c55e',
+            heat: '#f97316',
+            cold: '#06b6d4',
+            wild: '#a855f7',
+            mindblown: '#8b5cf6',
+            respect: '#eab308',
+            relate: '#14b8a6',
+            cap: '#dc2626',
+            laugh: '#facc15',
+            admire: '#ec4899'
+        };
+        return colors[type] || '#9d50bb';
+    }
+    
+    getReactionAnimationClass(type) {
+        // Each reaction type gets a unique animation personality
+        const animations = {
+            like: 'anim-like',
+            dislike: 'anim-dislike',
+            gross: 'anim-gross',
+            heat: 'anim-heat',
+            cold: 'anim-cold',
+            wild: 'anim-wild',
+            mindblown: 'anim-mindblown',
+            respect: 'anim-respect',
+            relate: 'anim-relate',
+            cap: 'anim-cap',
+            laugh: 'anim-laugh',
+            admire: 'anim-admire'
+        };
+        return animations[type] || 'anim-default';
+    }
+    
+    // Dynamic color blending for multi-reactions
+    blendReactionColors(reactionTypes) {
+        const colors = {
+            like: [59, 130, 246],
+            dislike: [239, 68, 68],
+            gross: [34, 197, 94],
+            heat: [249, 115, 22],
+            cold: [6, 182, 212],
+            wild: [168, 85, 247],
+            mindblown: [139, 92, 246],
+            respect: [234, 179, 8],
+            relate: [20, 184, 166],
+            cap: [220, 38, 38],
+            laugh: [250, 204, 21],
+            admire: [236, 72, 153]
+        };
         
-        setTimeout(() => {
-            badge.remove();
-        }, 1200);
+        if (reactionTypes.length === 0) return '#9d50bb';
+        if (reactionTypes.length === 1) return this.getReactionColor(reactionTypes[0]);
         
-        // Also trigger the dramatic full-screen overlay occasionally (1 in 5 chance)
-        if (Math.random() < 0.2) {
-            this.triggerDramaticOverlay(emoji, type, label);
+        let r = 0, g = 0, b = 0;
+        reactionTypes.forEach(type => {
+            const [cr, cg, cb] = colors[type] || [157, 80, 187];
+            r += cr;
+            g += cg;
+            b += cb;
+        });
+        
+        return `rgb(${Math.round(r / reactionTypes.length)}, ${Math.round(g / reactionTypes.length)}, ${Math.round(b / reactionTypes.length)})`;
+    }
+    
+    // Energy build effect for rapid reactions
+    trackReactionForEnergyBuild(type) {
+        const now = Date.now();
+        
+        // Initialize tracking if not exists
+        if (!this.reactionTracker) {
+            this.reactionTracker = {};
+        }
+        
+        // Add this reaction
+        if (!this.reactionTracker[type]) {
+            this.reactionTracker[type] = [];
+        }
+        this.reactionTracker[type].push(now);
+        
+        // Clean up old reactions (older than 5 seconds)
+        Object.keys(this.reactionTracker).forEach(key => {
+            this.reactionTracker[key] = this.reactionTracker[key].filter(time => now - time < 5000);
+        });
+        
+        // Calculate total recent reactions
+        const totalRecent = Object.values(this.reactionTracker).flat().length;
+        
+        // Trigger energy build if threshold reached
+        if (totalRecent >= 3) {
+            this.triggerEnergyBuild(totalRecent);
         }
     }
     
-    triggerDramaticOverlay(emoji, type, label) {
-        const overlay = document.createElement('div');
-        overlay.className = `reaction-pop-overlay ${type}`;
-        overlay.innerHTML = `
-            <div class="reaction-pop-emoji">${emoji}</div>
-            <div class="reaction-pop-text">${label}</div>
-        `;
+    triggerEnergyBuild(intensity) {
+        // Find the currently glowing post
+        const glowingPost = document.querySelector('.post-card.active-glow');
+        if (!glowingPost) return;
         
-        document.body.appendChild(overlay);
+        // Add energy build classes
+        glowingPost.classList.add('energy-build');
         
+        // Show trending badge if high intensity
+        if (intensity >= 5) {
+            this.showTrendingBadge(glowingPost);
+        }
+        
+        // Remove energy build after 10 seconds
         setTimeout(() => {
-            overlay.remove();
-        }, 1200);
+            glowingPost.classList.remove('energy-build');
+        }, 10000);
+    }
+    
+    showTrendingBadge(postElement) {
+        // Check if badge already exists
+        if (postElement.querySelector('.trending-badge')) return;
+        
+        const badge = document.createElement('div');
+        badge.className = 'trending-badge';
+        badge.innerHTML = '🔥 TRENDING';
+        
+        // Insert at top of post
+        const header = postElement.querySelector('.post-header');
+        if (header) {
+            header.insertBefore(badge, header.firstChild);
+        }
+        
+        // Remove badge after 10 seconds
+        setTimeout(() => {
+            badge.remove();
+        }, 10000);
     }
 
     // --- DEBATE ROOM FUNCTIONS ---
