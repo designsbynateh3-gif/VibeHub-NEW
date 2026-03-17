@@ -43,6 +43,9 @@
     <div class="particles-container" id="loading-particles"></div>
 </div>
 
+    <!-- Particle Background -->
+<div id="particle-background"></div>
+
 <!-- Login Particles -->
 <div id="login-particles"></div>
 
@@ -79,18 +82,35 @@
 
     <!-- App Shell -->
     <div id="app" class="hidden">
+        <!-- Top Bar with Hamburger Menu (Mobile Only) -->
+        <div id="top-bar" class="mobile-only">
+            <div class="top-bar-logo">
+                <img src="https://i.ibb.co/Fqnj3JKp/1000001392.png" alt="Vibehub">
+                <span>Vibehub</span>
+            </div>
+            <button id="hamburger-menu-btn" class="hamburger-btn" onclick="window.App.toggleMobileMenu()" aria-label="Menu">
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+            </button>
+        </div>
+
         <!-- Main Navigation (Mobile Bottom / Desktop Sidebar) -->
         <nav id="main-nav" class="glass-panel">
             <div class="nav-logo desktop-only">
                 <img src="https://i.ibb.co/Fqnj3JKp/1000001392.png" alt="Vibehub">
                 <span>Vibehub</span>
             </div>
-            <div class="nav-links">
-                <button class="nav-link active" data-view="home" title="Home">
+            <div class="nav-links mobile-nav-links">
+                <button class="nav-link" data-view="home" title="Home">
                     <span class="icon">🏠</span><span class="label">Home</span>
                 </button>
                 <button class="nav-link" data-view="communities" title="Communities">
                     <span class="icon">👥</span><span class="label">Vibes</span>
+                </button>
+                <button class="nav-link vibe-out-nav-btn" onclick="window.App.showCreatePostModal()" title="Vibe Out">
+                    <span class="vibe-out-icon">🧠</span>
+                    <span class="label vibe-label">Vibe</span>
                 </button>
                 <button class="nav-link" data-view="vibestream" title="VibeStream">
                     <span class="icon">📺</span><span class="label">Live</span>
@@ -129,6 +149,34 @@
             </div>
         </nav>
 
+        <!-- Mobile Sidebar Menu (Slide-in) -->
+        <div id="mobile-sidebar" class="hidden">
+            <div class="mobile-sidebar-backdrop" onclick="window.App.toggleMobileMenu()"></div>
+            <div class="mobile-sidebar-content glass-panel">
+                <div class="mobile-sidebar-header">
+                    <h3>Menu</h3>
+                    <button class="close-sidebar-btn" onclick="window.App.toggleMobileMenu()">✕</button>
+                </div>
+                <div class="mobile-sidebar-links">
+                    <button class="sidebar-link" onclick="window.App.navigate('profile'); window.App.toggleMobileMenu();">
+                        <span class="icon">👤</span> Profile
+                    </button>
+                    <button class="sidebar-link" onclick="window.App.navigate('messages'); window.App.toggleMobileMenu();">
+                        <span class="icon">✉️</span> Messages
+                    </button>
+                    <button class="sidebar-link" onclick="window.App.navigate('friends'); window.App.toggleMobileMenu();">
+                        <span class="icon">🤝</span> Friends
+                    </button>
+                    <button class="sidebar-link" onclick="window.App.navigate('communities'); window.App.toggleMobileMenu();">
+                        <span class="icon">🗳️</span> Debate
+                    </button>
+                    <button class="sidebar-link" onclick="window.App.navigate('settings'); window.App.toggleMobileMenu();">
+                        <span class="icon">⚙️</span> Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- Main Content Area -->
         <main id="content-area">
             <div id="view-container">
@@ -136,8 +184,8 @@
             </div>
         </main>
 
-        <!-- Floating Vibe Out Button -->
-        <button id="vibe-out-btn" class="vibe-out-fab" onclick="window.App.showCreatePostModal()">
+        <!-- Desktop Floating Vibe Out Button (Hidden on Mobile) -->
+        <button id="vibe-out-btn" class="vibe-out-fab desktop-only" onclick="window.App.showCreatePostModal()">
             <span class="vibe-text">Vibe</span>
             <span class="brain-icon">🧠</span>
             <span class="out-text">Out</span>

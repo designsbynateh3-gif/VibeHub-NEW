@@ -34,6 +34,9 @@ class VibeApp {
             vibeSignals: new VibeSignalsService(),
             debates: new DebateService()
         };
+        // Mood glow state tracking
+        this.activeGlowPostId = null;
+        this.glowTimeout = null;
         this.init();
     }
 
@@ -63,6 +66,9 @@ class VibeApp {
 
         // Setup realtime subscriptions
         this.setupRealtime();
+        
+        // Initialize particle background
+        this.initParticleBackground();
 
         setTimeout(() => {
             if (State.user) {
@@ -86,6 +92,47 @@ class VibeApp {
         } catch (err) {
             console.warn('Realtime setup failed:', err);
         }
+    }
+
+    // Particle Background System
+    initParticleBackground() {
+        const container = document.getElementById('particle-background');
+        if (!container) return;
+        
+        // Create 30 particles max for performance
+        const particleCount = 30;
+        
+        for (let i = 0; i < particleCount; i++) {
+            this.createParticle(container);
+        }
+    }
+    
+    createParticle(container) {
+        const particle = document.createElement('div');
+        particle.className = 'bg-particle';
+        
+        // Random properties
+        const size = Math.random() * 3 + 2; // 2-5px
+        const startX = Math.random() * 100; // 0-100%
+        const duration = Math.random() * 20 + 15; // 15-35s
+        const delay = Math.random() * duration;
+        const opacity = Math.random() * 0.3 + 0.1; // 0.1-0.4
+        
+        // Apply styles
+        particle.style.cssText = `
+            position: absolute;
+            width: ${size}px;
+            height: ${size}px;
+            background: rgba(255, 255, 255, ${opacity});
+            border-radius: 50%;
+            left: ${startX}%;
+            bottom: -10px;
+            box-shadow: 0 0 ${size * 2}px rgba(255, 255, 255, ${opacity * 0.5});
+            animation: floatParticle ${duration}s linear ${delay}s infinite;
+            pointer-events: none;
+        `;
+        
+        container.appendChild(particle);
     }
 
     showLoadingScreen() {
@@ -232,6 +279,7 @@ class VibeApp {
                     await new Promise(r => setTimeout(r, 50));
                     container.innerHTML = this.getHomeHTML(posts);
                     this.attachPostReactionEvents();
+                    this.attachMoodGlowEvents();
                     break;
                 }
                 case 'vibestream': {
@@ -1262,10 +1310,13 @@ class VibeApp {
         }
     }
 
-    getProfileHTML(user) {
+    getProfileHTML(user, isOwnProfile = true) {
         if (!user) return '<div class="error-view"><h2>Not Authenticated</h2></div>';
         const bannerStyle = user.banner_url ? `background-image: url(${user.banner_url});` : '';
         const bgStyle = user.background_url ? `background-image: url(${user.background_url}); background-size: cover; background-position: center;` : '';
+        
+        // Generate badges based on user stats
+        const badges = this.generateUserBadges(user);
         
         return `
             <div class="profile-container animate-fade-in" ${bgStyle}>
@@ -1275,10 +1326,22 @@ class VibeApp {
                         <div class="profile-info">
                             <div class="profile-name-row">
                                 <h1>${user.name || user.username || 'VibeUser'}</h1>
-                                ${user.role === 'admin' ? '<span class="mind-state">Admin</span>' : ''}
+                                ${user.role === 'admin' ? '<span class="mind-state admin-badge">Admin</span>' : ''}
+                                ${user.verified ? '<span class="mind-state verified-badge">✓ Verified</span>' : ''}
                             </div>
                             <p class="text-dim">@${user.username || 'user'}</p>
                             <p class="bio">${user.bio || 'New Mind on VibeHub'}</p>
+                            
+                            ${badges.length > 0 ? `
+                                <div class="profile-badges">
+                                    ${badges.map(badge => `
+                                        <span class="profile-badge ${badge.class}" title="${badge.description}">
+                                            ${badge.icon} ${badge.label}
+                                        </span>
+                                    `).join('')}
+                                </div>
+                            ` : ''}
+                            
                             <div class="profile-stats">
                                 <span><strong id="post-count">0</strong> Vibes</span>
                                 <span><strong id="friend-count">0</strong> Connections</span>
@@ -1286,18 +1349,26 @@ class VibeApp {
                             </div>
                         </div>
                         <div class="profile-actions">
-                            <button class="btn-primary" onclick="window.App.navigate('settings')">Edit Profile</button>
-                            <button class="btn-secondary"
-                                onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
-                                Logout
-                            </button>
+                            ${isOwnProfile ? `
+                                <button class="btn-primary" onclick="window.App.showEditProfileModal()">Edit Profile</button>
+                                <button class="btn-secondary"
+                                    onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
+                                    Logout
+                                </button>
+                            ` : `
+                                <button class="btn-primary like-vibe-btn" onclick="window.App.sendVibeSignal('${user.id}')">
+                                    <span class="heart-icon">🤍</span> I Like Your Vibe
+                                </button>
+                                <button class="btn-secondary" onclick="window.App.startMessage('${user.id}')">Message</button>
+                                <button class="btn-secondary" onclick="window.App.sendFriendRequest('${user.id}')">Add Friend</button>
+                            `}
                         </div>
                     </div>
                 </div>
                 ${user.music_url ? `
                     <div class="profile-music-player glass-panel" style="margin: 20px 0; padding: 15px; display: flex; align-items: center; gap: 15px;">
-                        <button class="btn-primary" onclick="this.querySelector('span').innerText = this.querySelector('span').innerText === '▶' ? '⏸' : '▶'; window.App.toggleProfileMusic()">
-                            <span>▶</span>
+                        <button class="btn-primary music-play-btn" onclick="window.App.toggleProfileMusic(this)">
+                            <span class="play-icon">▶</span>
                         </button>
                         <div style="flex:1">
                             <p style="margin:0;font-size:0.9rem">🎵 Profile Vibe Track</p>
@@ -1309,22 +1380,269 @@ class VibeApp {
                     <div class="profile-top-eight glass-panel" style="margin-top:20px;padding:20px">
                         <h3>Top Eight</h3>
                         <div class="top-eight-preview">
-                            ${user.top_eight.map(id => `<img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${id}" class="top-eight-mini" onclick="window.App.viewProfile('${id}')">`).join('')}
+                            ${user.top_eight.map(id => `<img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${id}" class="top-eight-mini" onclick="window.App.viewProfile('${id}')" title="Friend">`).join('')}
                         </div>
                     </div>
                 ` : ''}
                 <div id="user-posts-feed" style="margin-top:20px">
-                    <h3 style="margin-bottom:15px">My Vibes</h3>
+                    <h3 style="margin-bottom:15px">${isOwnProfile ? 'My Vibes' : `${user.name || user.username}'s Vibes`}</h3>
                     <div class="loader-view"><div class="spinner"></div></div>
                 </div>
             </div>`;
     }
+    
+    generateUserBadges(user) {
+        const badges = [];
+        const stats = user.reaction_stats || {};
+        
+        // Heat Master: 100+ heat reactions
+        if (stats.heat >= 100) {
+            badges.push({
+                icon: '🔥',
+                label: 'Heat Master',
+                class: 'heat-badge',
+                description: 'Received 100+ Heat reactions'
+            });
+        }
+        
+        // Wild Child: 50+ wild reactions
+        if (stats.wild >= 50) {
+            badges.push({
+                icon: '🦁',
+                label: 'Wild Child',
+                class: 'wild-badge',
+                description: 'Received 50+ Wild reactions'
+            });
+        }
+        
+        // Respected: 25+ respect reactions
+        if (stats.respect >= 25) {
+            badges.push({
+                icon: '🙏',
+                label: 'Respected',
+                class: 'respect-badge',
+                description: 'Received 25+ Respect reactions'
+            });
+        }
+        
+        // Mind Blown: 50+ mindblown reactions
+        if (stats.mindblown >= 50) {
+            badges.push({
+                icon: '🤯',
+                label: 'Mind Blown',
+                class: 'mindblown-badge',
+                description: 'Received 50+ Mind Blown reactions'
+            });
+        }
+        
+        // Vibe Creator: 50+ posts
+        if (user.posts_count >= 50) {
+            badges.push({
+                icon: '✨',
+                label: 'Vibe Creator',
+                class: 'creator-badge',
+                description: 'Posted 50+ vibes'
+            });
+        }
+        
+        // Social Butterfly: 100+ friends
+        if (user.friends_count >= 100) {
+            badges.push({
+                icon: '🦋',
+                label: 'Social Butterfly',
+                class: 'social-badge',
+                description: 'Connected with 100+ minds'
+            });
+        }
+        
+        return badges.slice(0, 3); // Show max 3 badges
+    }
 
-    toggleProfileMusic() {
+    toggleProfileMusic(btn) {
         const audio = document.getElementById('profile-music');
+        const icon = btn?.querySelector('.play-icon');
+        
         if (audio) {
-            if (audio.paused) audio.play();
-            else audio.pause();
+            if (audio.paused) {
+                audio.play();
+                if (icon) icon.innerText = '⏸';
+            } else {
+                audio.pause();
+                if (icon) icon.innerText = '▶';
+            }
+        }
+    }
+    
+    showEditProfileModal() {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content || !State.user) return;
+        
+        content.innerHTML = `
+            <div class="modal-header">
+                <h2>Edit Profile</h2>
+                <button onclick="window.App.closeModal()" style="background:none;border:none;color:var(--text-primary);font-size:1.5rem;cursor:pointer">✕</button>
+            </div>
+            <div class="edit-profile-form" style="padding:20px;max-height:70vh;overflow-y:auto">
+                <div class="form-group" style="margin-bottom:20px">
+                    <label style="display:block;margin-bottom:8px;color:var(--text-dim)">Display Name</label>
+                    <input type="text" id="edit-name" value="${State.user.name || ''}" 
+                        style="width:100%;padding:12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;color:var(--text-main);font-family:inherit">
+                </div>
+                
+                <div class="form-group" style="margin-bottom:20px">
+                    <label style="display:block;margin-bottom:8px;color:var(--text-dim)">Username</label>
+                    <input type="text" id="edit-username" value="${State.user.username || ''}" 
+                        style="width:100%;padding:12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;color:var(--text-main);font-family:inherit">
+                </div>
+                
+                <div class="form-group" style="margin-bottom:20px">
+                    <label style="display:block;margin-bottom:8px;color:var(--text-dim)">Bio</label>
+                    <textarea id="edit-bio" rows="3" 
+                        style="width:100%;padding:12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;color:var(--text-main);font-family:inherit;resize:vertical">${State.user.bio || ''}</textarea>
+                </div>
+                
+                <div class="form-group" style="margin-bottom:20px">
+                    <label style="display:block;margin-bottom:8px;color:var(--text-dim)">Profile Photo</label>
+                    <div style="display:flex;gap:15px;align-items:center;margin-bottom:10px">
+                        <img src="${State.user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + State.user.id}" 
+                            style="width:60px;height:60px;border-radius:50%;object-fit:cover" id="edit-avatar-preview">
+                        <label class="btn-secondary" style="cursor:pointer">
+                            📷 Upload Photo
+                            <input type="file" id="edit-avatar" accept="image/*" style="display:none" onchange="window.App.previewImage(this, 'edit-avatar-preview')">
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="form-group" style="margin-bottom:20px">
+                    <label style="display:block;margin-bottom:8px;color:var(--text-dim)">Banner Image</label>
+                    <div style="background:rgba(255,255,255,0.05);border:1px solid var(--border-light);border-radius:8px;padding:10px;margin-bottom:10px;height:100px;overflow:hidden" id="edit-banner-preview">
+                        ${State.user.banner_url ? `<img src="${State.user.banner_url}" style="width:100%;height:100%;object-fit:cover">` : '<p style="text-align:center;color:var(--text-dim);margin:0;line-height:80px">No banner set</p>'}
+                    </div>
+                    <label class="btn-secondary" style="cursor:pointer;display:inline-block">
+                        🖼️ Upload Banner
+                        <input type="file" id="edit-banner" accept="image/*" style="display:none" onchange="window.App.previewBanner(this, 'edit-banner-preview')">
+                    </label>
+                </div>
+                
+                <div class="form-group" style="margin-bottom:20px">
+                    <label style="display:block;margin-bottom:8px;color:var(--text-dim)">Profile Music</label>
+                    <label class="btn-secondary" style="cursor:pointer;display:inline-block">
+                        🎵 Upload Music
+                        <input type="file" id="edit-music" accept="audio/*" style="display:none">
+                    </label>
+                    <span id="edit-music-name" style="margin-left:10px;color:var(--text-dim);font-size:0.9rem">${State.user.music_url ? 'Music set' : 'No music'}</span>
+                </div>
+                
+                <button class="btn-primary" style="width:100%;margin-top:10px" onclick="window.App.saveProfileChanges()">Save Changes</button>
+            </div>
+        `;
+        
+        modal.classList.remove('hidden');
+        modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
+        
+        // Handle music file selection
+        document.getElementById('edit-music')?.addEventListener('change', (e) => {
+            const name = e.target.files[0]?.name;
+            if (name) document.getElementById('edit-music-name').innerText = name;
+        });
+    }
+    
+    previewImage(input, previewId) {
+        const file = input.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const preview = document.getElementById(previewId);
+                if (preview) preview.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+    
+    previewBanner(input, previewId) {
+        const file = input.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const preview = document.getElementById(previewId);
+                if (preview) {
+                    preview.innerHTML = `<img src="${e.target.result}" style="width:100%;height:100%;object-fit:cover">`;
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+    
+    async saveProfileChanges() {
+        const name = document.getElementById('edit-name')?.value?.trim();
+        const username = document.getElementById('edit-username')?.value?.trim();
+        const bio = document.getElementById('edit-bio')?.value?.trim();
+        const avatarFile = document.getElementById('edit-avatar')?.files[0];
+        const bannerFile = document.getElementById('edit-banner')?.files[0];
+        const musicFile = document.getElementById('edit-music')?.files[0];
+        
+        if (!State.user) return;
+        
+        this.showToast('Saving profile...');
+        
+        try {
+            const updates = {};
+            if (name) updates.name = name;
+            if (username) updates.username = username;
+            if (bio !== undefined) updates.bio = bio;
+            
+            // Upload files if selected
+            if (avatarFile) {
+                const avatarUrl = await this.uploadProfileFile(avatarFile, 'avatars');
+                if (avatarUrl) updates.avatar_url = avatarUrl;
+            }
+            
+            if (bannerFile) {
+                const bannerUrl = await this.uploadProfileFile(bannerFile, 'banners');
+                if (bannerUrl) updates.banner_url = bannerUrl;
+            }
+            
+            if (musicFile) {
+                const musicUrl = await this.uploadProfileFile(musicFile, 'music');
+                if (musicUrl) updates.music_url = musicUrl;
+            }
+            
+            // Update profile
+            await this.services.data.updateUserProfile(State.user.id, updates);
+            
+            // Update local state
+            Object.assign(State.user, updates);
+            
+            this.showToast('Profile updated! ✨');
+            this.closeModal();
+            
+            // Refresh profile view
+            this.renderView('profile', false);
+        } catch (err) {
+            console.error('Profile update error:', err);
+            this.showToast('Could not update profile: ' + err.message);
+        }
+    }
+    
+    async uploadProfileFile(file, folder) {
+        try {
+            const fileName = `${Date.now()}_${file.name}`;
+            const { data, error } = await this.services.data.supabase.storage
+                .from('profile-assets')
+                .upload(`${folder}/${State.user.id}/${fileName}`, file);
+            
+            if (error) throw error;
+            
+            // Get public URL
+            const { data: urlData } = this.services.data.supabase.storage
+                .from('profile-assets')
+                .getPublicUrl(`${folder}/${State.user.id}/${fileName}`);
+            
+            return urlData?.publicUrl;
+        } catch (err) {
+            console.error('File upload error:', err);
+            return null;
         }
     }
 
@@ -1347,9 +1665,127 @@ class VibeApp {
                 const postId = postCard?.dataset.id;
                 const type = btn.dataset.type;
                 if (!postId || !type) return;
-                this.handleReaction(postId, type, btn);
+                this.handleReaction(postId, type, btn, e);
             });
         });
+    }
+
+    // --- MOOD GLOW SYSTEM ---
+    // Activates glow on any post interaction - only one post glows at a time
+    
+    attachMoodGlowEvents() {
+        const postsContainer = document.getElementById('post-feed') || document.getElementById('user-posts-feed') || document.getElementById('view-container');
+        if (!postsContainer) return;
+        
+        // Use event delegation for performance
+        postsContainer.addEventListener('click', (e) => {
+            const postCard = e.target.closest('.post-card');
+            if (postCard) {
+                this.activatePostGlow(postCard);
+            }
+        });
+        
+        // Also activate on focus for accessibility
+        postsContainer.addEventListener('focusin', (e) => {
+            const postCard = e.target.closest('.post-card');
+            if (postCard) {
+                this.activatePostGlow(postCard);
+            }
+        });
+        
+        // Touch support for mobile
+        postsContainer.addEventListener('touchstart', (e) => {
+            const postCard = e.target.closest('.post-card');
+            if (postCard) {
+                this.activatePostGlow(postCard);
+            }
+        }, { passive: true });
+    }
+    
+    activatePostGlow(postCard) {
+        const postId = postCard.dataset.id;
+        if (!postId) return;
+        
+        // Clear any existing timeout
+        if (this.glowTimeout) {
+            clearTimeout(this.glowTimeout);
+        }
+        
+        // Remove glow from previous post
+        if (this.activeGlowPostId && this.activeGlowPostId !== postId) {
+            const prevPost = document.querySelector(`.post-card[data-id="${this.activeGlowPostId}"]`);
+            if (prevPost) {
+                prevPost.classList.remove('active-glow', 'glow-enter');
+                prevPost.classList.add('glow-exit');
+                setTimeout(() => {
+                    prevPost.classList.remove('glow-exit');
+                    prevPost.removeAttribute('data-active-glow');
+                }, 300);
+            }
+        }
+        
+        // Set new active post
+        this.activeGlowPostId = postId;
+        
+        // Determine glow color based on reactions on this post
+        const reactionTypes = this.getPostReactionTypes(postCard);
+        const glowType = this.determineGlowType(reactionTypes);
+        
+        // Apply glow
+        postCard.setAttribute('data-active-glow', glowType);
+        postCard.classList.remove('glow-exit');
+        postCard.classList.add('active-glow', 'glow-enter');
+        
+        // Remove enter animation class after animation completes
+        setTimeout(() => {
+            postCard.classList.remove('glow-enter');
+        }, 400);
+        
+        // Auto-remove glow after 5 seconds of inactivity
+        this.glowTimeout = setTimeout(() => {
+            this.deactivatePostGlow(postId);
+        }, 5000);
+    }
+    
+    deactivatePostGlow(postId) {
+        const postCard = document.querySelector(`.post-card[data-id="${postId}"]`);
+        if (postCard && this.activeGlowPostId === postId) {
+            postCard.classList.remove('active-glow', 'glow-enter');
+            postCard.classList.add('glow-exit');
+            setTimeout(() => {
+                postCard.classList.remove('glow-exit');
+                postCard.removeAttribute('data-active-glow');
+            }, 300);
+            this.activeGlowPostId = null;
+        }
+    }
+    
+    getPostReactionTypes(postCard) {
+        const types = [];
+        const activeButtons = postCard.querySelectorAll('.reaction-btn.active');
+        activeButtons.forEach(btn => {
+            const type = btn.dataset.type;
+            if (type) types.push(type);
+        });
+        return types;
+    }
+    
+    determineGlowType(reactionTypes) {
+        if (reactionTypes.length === 0) return 'like'; // Default
+        if (reactionTypes.length === 1) return reactionTypes[0];
+        
+        // Check for specific combinations
+        const hasHeat = reactionTypes.includes('heat');
+        const hasWild = reactionTypes.includes('wild');
+        const hasMindblown = reactionTypes.includes('mindblown');
+        
+        // If multiple high-energy reactions, use mixed
+        if ((hasHeat && hasWild) || (hasHeat && hasMindblown) || (hasWild && hasMindblown)) {
+            return 'mixed';
+        }
+        
+        // Otherwise use the first active reaction
+        return reactionTypes[0];
     }
 
     attachProfileEvents() {
@@ -1369,6 +1805,7 @@ class VibeApp {
                 : '<div class="empty-state"><p>No vibes posted yet.</p></div>';
             feedEl.innerHTML = postsHtml;
             this.attachPostReactionEvents();
+            this.attachMoodGlowEvents();
         }).catch(() => {
             if (postCountEl) postCountEl.innerText = '0';
             feedEl.innerHTML = '<div class="empty-state"><p>Could not load posts.</p></div>';
@@ -1436,7 +1873,7 @@ class VibeApp {
         }
     }
 
-    async handleReaction(postId, type, buttonEl) {
+    async handleReaction(postId, type, buttonEl, event) {
         if (!State.user) {
             this.showToast('Login to react');
             return;
@@ -1445,8 +1882,24 @@ class VibeApp {
         const countEl = buttonEl.querySelector('span');
         const current = parseInt(countEl?.innerText || '0');
 
+        // Get click/touch coordinates for animation
+        let clickX, clickY;
+        if (event) {
+            clickX = event.clientX || (event.touches && event.touches[0]?.clientX) || 0;
+            clickY = event.clientY || (event.touches && event.touches[0]?.clientY) || 0;
+        } else {
+            // Fallback to button center if no event
+            const rect = buttonEl.getBoundingClientRect();
+            clickX = rect.left + rect.width / 2;
+            clickY = rect.top + rect.height / 2;
+        }
+
         // Optimistic UI update
         if (countEl) countEl.innerText = current + 1;
+
+        // Debounce rapid clicks
+        if (buttonEl.dataset.processing === 'true') return;
+        buttonEl.dataset.processing = 'true';
 
         try {
             // Use the new toggleReaction method from DataService
@@ -1464,17 +1917,28 @@ class VibeApp {
             // Toggle active class on button
             buttonEl.classList.toggle('active', result.added);
 
-            // Trigger dramatic reaction popup
+            // Trigger enhanced reaction popup with coordinates
             const emojis = { 
                 like: '👍', dislike: '👎', gross: '🤢', heat: '🔥', 
                 cold: '🥶', wild: '🦁', mindblown: '🤯', respect: '🙏',
                 relate: '💯', cap: '🧢', laugh: '😂', admire: '✨' 
             };
-            this.triggerReactionPopup(0, 0, emojis[type] || '✨', type);
+            this.triggerReactionPopup(clickX, clickY, emojis[type] || '✨', type);
+
+            // Add haptic feedback on mobile
+            if (navigator.vibrate && window.matchMedia('(pointer: coarse)').matches) {
+                navigator.vibrate(50);
+            }
+
         } catch (err) {
             console.error('Reaction error:', err);
             if (countEl) countEl.innerText = current; // Revert
             this.showToast('Could not react: ' + err.message);
+        } finally {
+            // Release debounce after 150ms
+            setTimeout(() => {
+                buttonEl.dataset.processing = 'false';
+            }, 150);
         }
     }
 
@@ -1773,6 +2237,27 @@ class VibeApp {
         if (modal) modal.classList.add('hidden');
     }
 
+    toggleMobileMenu() {
+        const sidebar = document.getElementById('mobile-sidebar');
+        const hamburgerBtn = document.getElementById('hamburger-menu-btn');
+        
+        if (!sidebar) return;
+        
+        const isHidden = sidebar.classList.contains('hidden');
+        
+        if (isHidden) {
+            sidebar.classList.remove('hidden');
+            hamburgerBtn?.classList.add('active');
+            // Prevent body scroll when menu is open
+            document.body.style.overflow = 'hidden';
+        } else {
+            sidebar.classList.add('hidden');
+            hamburgerBtn?.classList.remove('active');
+            // Restore body scroll
+            document.body.style.overflow = '';
+        }
+    }
+
     async submitPost() {
         const textEl = document.getElementById('post-text-input');
         const mediaEl = document.getElementById('post-media-input');
@@ -1788,12 +2273,27 @@ class VibeApp {
             return;
         }
 
-        // Validate video duration (30 seconds max)
+        let processedMediaFile = mediaFile;
+        
+        // Validate and compress video (30 seconds max)
         if (mediaFile && mediaFile.type.startsWith('video/')) {
             const isValidDuration = await this.validateVideoDuration(mediaFile, 30);
             if (!isValidDuration) {
                 this.showToast('Video must be 30 seconds or less ⏱️');
                 return;
+            }
+            
+            // Compress video if larger than 10MB
+            if (mediaFile.size > 10 * 1024 * 1024) {
+                try {
+                    this.showToast('Optimizing video...');
+                    processedMediaFile = await this.compressVideo(mediaFile, 30, 720, 720);
+                    this.showToast(`Compressed from ${(mediaFile.size / 1024 / 1024).toFixed(1)}MB to ${(processedMediaFile.size / 1024 / 1024).toFixed(1)}MB`);
+                } catch (compressErr) {
+                    console.error('Video compression failed:', compressErr);
+                    this.showToast('Using original video (compression failed)');
+                    processedMediaFile = mediaFile;
+                }
             }
         }
 
@@ -1806,7 +2306,7 @@ class VibeApp {
                 userId: State.user.id,
                 handle: State.user.username,
                 content: text || '',
-                mediaFile: mediaFile || null,
+                mediaFile: processedMediaFile || null,
                 tags: []
             });
 
@@ -1831,6 +2331,95 @@ class VibeApp {
             
             video.onerror = () => {
                 resolve(false);
+            };
+            
+            video.src = window.URL.createObjectURL(file);
+        });
+    }
+
+    // Client-side video compression and trimming
+    async compressVideo(file, maxDuration = 30, maxWidth = 720, maxHeight = 720) {
+        return new Promise((resolve, reject) => {
+            const video = document.createElement('video');
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            video.onloadedmetadata = () => {
+                // Calculate dimensions maintaining aspect ratio
+                let width = video.videoWidth;
+                let height = video.videoHeight;
+                
+                if (width > maxWidth || height > maxHeight) {
+                    const aspectRatio = width / height;
+                    if (width > height) {
+                        width = maxWidth;
+                        height = Math.round(maxWidth / aspectRatio);
+                    } else {
+                        height = maxHeight;
+                        width = Math.round(maxHeight * aspectRatio);
+                    }
+                }
+                
+                canvas.width = width;
+                canvas.height = height;
+                
+                // Determine actual duration to process
+                const duration = Math.min(video.duration, maxDuration);
+                const fps = 24; // Target FPS
+                const totalFrames = Math.floor(duration * fps);
+                
+                // Create MediaRecorder for output
+                const stream = canvas.captureStream(fps);
+                const mediaRecorder = new MediaRecorder(stream, {
+                    mimeType: 'video/webm;codecs=vp9',
+                    videoBitsPerSecond: 2500000 // 2.5 Mbps
+                });
+                
+                const chunks = [];
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) chunks.push(e.data);
+                };
+                
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(chunks, { type: 'video/webm' });
+                    const compressedFile = new File([blob], `compressed_${file.name.replace(/\.[^/.]+$/, '')}.webm`, {
+                        type: 'video/webm'
+                    });
+                    resolve(compressedFile);
+                };
+                
+                mediaRecorder.onerror = (err) => {
+                    reject(new Error('Video compression failed: ' + err.message));
+                };
+                
+                // Start recording
+                mediaRecorder.start(100);
+                
+                let frameCount = 0;
+                const frameInterval = 1000 / fps;
+                
+                const drawFrame = () => {
+                    if (frameCount >= totalFrames || video.currentTime >= duration) {
+                        mediaRecorder.stop();
+                        return;
+                    }
+                    
+                    // Draw current frame
+                    ctx.drawImage(video, 0, 0, width, height);
+                    
+                    // Advance video
+                    frameCount++;
+                    video.currentTime = frameCount / fps;
+                    
+                    requestAnimationFrame(drawFrame);
+                };
+                
+                video.play();
+                drawFrame();
+            };
+            
+            video.onerror = () => {
+                reject(new Error('Could not load video for compression'));
             };
             
             video.src = window.URL.createObjectURL(file);
@@ -1883,6 +2472,7 @@ class VibeApp {
 
             resultsEl.innerHTML = html;
             this.attachPostReactionEvents();
+            this.attachMoodGlowEvents();
         } catch (err) {
             resultsEl.innerHTML = `<div class="error-view"><p>Search failed: ${err.message}</p></div>`;
         }
@@ -1972,9 +2562,50 @@ class VibeApp {
     }
 
     triggerReactionPopup(x, y, emoji, type) {
-        // Use dramatic full-screen animation
         const label = Components.getReactionLabel ? Components.getReactionLabel(type) : type;
         
+        // PRIMARY ANIMATION: Pop from tap location
+        const tapPopup = document.createElement('div');
+        tapPopup.className = `reaction-popup-from-tap ${type}`;
+        tapPopup.textContent = emoji;
+        tapPopup.style.left = `${x - 20}px`;
+        tapPopup.style.top = `${y - 40}px`;
+        document.body.appendChild(tapPopup);
+        
+        // SECONDARY ANIMATION: Badge near post (positioned relative to viewport)
+        const badge = document.createElement('div');
+        badge.className = `reaction-feedback-badge ${type}`;
+        badge.innerHTML = `
+            <span class="badge-emoji">${emoji}</span>
+            <span class="badge-label">${label}</span>
+        `;
+        
+        // Position badge above the tap location
+        badge.style.left = `${Math.min(Math.max(x - 50, 10), window.innerWidth - 120)}px`;
+        badge.style.top = `${Math.max(y - 100, 60)}px`;
+        document.body.appendChild(badge);
+        
+        // Play sound effect if available
+        if (window.App?.playSound) {
+            window.App.playSound('reaction');
+        }
+        
+        // Cleanup animations
+        setTimeout(() => {
+            tapPopup.remove();
+        }, 800);
+        
+        setTimeout(() => {
+            badge.remove();
+        }, 1200);
+        
+        // Also trigger the dramatic full-screen overlay occasionally (1 in 5 chance)
+        if (Math.random() < 0.2) {
+            this.triggerDramaticOverlay(emoji, type, label);
+        }
+    }
+    
+    triggerDramaticOverlay(emoji, type, label) {
         const overlay = document.createElement('div');
         overlay.className = `reaction-pop-overlay ${type}`;
         overlay.innerHTML = `
@@ -1983,11 +2614,6 @@ class VibeApp {
         `;
         
         document.body.appendChild(overlay);
-        
-        // Play sound effect if available
-        if (window.App?.playSound) {
-            window.App.playSound('reaction');
-        }
         
         setTimeout(() => {
             overlay.remove();

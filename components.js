@@ -45,19 +45,23 @@ const Components = {
                 <div class="post-content">${p.content || ''}</div>
                 ${p.media ? `<img src="${p.media}" class="post-media" loading="lazy" onerror="this.style.display='none'">` : ''}
                 <div class="post-actions">
-                    <div class="reactions-row">
-                        <button class="reaction-btn" data-type="like" title="Like">👍 <span>${reactions.like || 0}</span></button>
-                        <button class="reaction-btn" data-type="dislike" title="Dislike">👎 <span>${reactions.dislike || 0}</span></button>
-                        <button class="reaction-btn" data-type="gross" title="Gross">🤢 <span>${reactions.gross || 0}</span></button>
-                        <button class="reaction-btn" data-type="heat" title="Heat">🔥 <span>${reactions.heat || 0}</span></button>
-                        <button class="reaction-btn" data-type="cold" title="Cold">🥶 <span>${reactions.cold || 0}</span></button>
-                        <button class="reaction-btn" data-type="wild" title="Wild">🦁 <span>${reactions.wild || 0}</span></button>
-                        <button class="reaction-btn" data-type="mindblown" title="Mind Blown">🤯 <span>${reactions.mindblown || 0}</span></button>
-                        <button class="reaction-btn" data-type="respect" title="Respect">🙏 <span>${reactions.respect || 0}</span></button>
-                        <button class="reaction-btn" data-type="relate" title="Relate">💯 <span>${reactions.relate || 0}</span></button>
-                        <button class="reaction-btn" data-type="cap" title="Cap">🧢 <span>${reactions.cap || 0}</span></button>
-                        <button class="reaction-btn" data-type="laugh" title="Laugh">😂 <span>${reactions.laugh || 0}</span></button>
-                        <button class="reaction-btn" data-type="admire" title="Admire">✨ <span>${reactions.admire || 0}</span></button>
+                    <div class="reactions-container">
+                        <div class="reactions-row row-1">
+                            <button class="reaction-btn" data-type="like" title="Like">👍 <span>${reactions.like || 0}</span></button>
+                            <button class="reaction-btn" data-type="dislike" title="Dislike">👎 <span>${reactions.dislike || 0}</span></button>
+                            <button class="reaction-btn" data-type="gross" title="Gross">🤢 <span>${reactions.gross || 0}</span></button>
+                            <button class="reaction-btn" data-type="heat" title="Heat">🔥 <span>${reactions.heat || 0}</span></button>
+                            <button class="reaction-btn" data-type="cold" title="Cold">🥶 <span>${reactions.cold || 0}</span></button>
+                            <button class="reaction-btn" data-type="wild" title="Wild">🦁 <span>${reactions.wild || 0}</span></button>
+                        </div>
+                        <div class="reactions-row row-2">
+                            <button class="reaction-btn" data-type="mindblown" title="Mind Blown">🤯 <span>${reactions.mindblown || 0}</span></button>
+                            <button class="reaction-btn" data-type="respect" title="Respect">🙏 <span>${reactions.respect || 0}</span></button>
+                            <button class="reaction-btn" data-type="relate" title="Relate">💯 <span>${reactions.relate || 0}</span></button>
+                            <button class="reaction-btn" data-type="cap" title="Cap">🧢 <span>${reactions.cap || 0}</span></button>
+                            <button class="reaction-btn" data-type="laugh" title="Laugh">😂 <span>${reactions.laugh || 0}</span></button>
+                            <button class="reaction-btn" data-type="admire" title="Admire">✨ <span>${reactions.admire || 0}</span></button>
+                        </div>
                     </div>
                     <div class="actions-right">
                         <button class="action-btn action-debate" onclick="window.App.showDebateModal('${p.id}')">🗳️ Debate</button>
@@ -66,8 +70,12 @@ const Components = {
                 </div>
                 ${isAdmin ? `
                 <div class="admin-controls-inline">
-                    <button class="btn-danger btn-small" onclick="window.App.handleDeletePost('${p.id}')">Delete Post</button>
-                    <button class="btn-warning btn-small" onclick="window.App.handleBanUser('${p.userId}')">Ban User</button>
+                    <button class="admin-btn admin-btn-ban" onclick="window.App.handleBanUser('${p.userId}')">
+                        <span class="admin-icon">🛡️</span> Ban User
+                    </button>
+                    <button class="admin-btn admin-btn-delete" onclick="window.App.handleDeletePost('${p.id}')">
+                        <span class="admin-icon">🗑️</span> Delete Post
+                    </button>
                 </div>` : ''}
             </div>`;
     },
