@@ -51,6 +51,9 @@ class VibeApp {
 
         this.showLoadingScreen();
 
+        // Setup offline detection
+        this.setupOfflineDetection();
+
         if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
             navigator.serviceWorker.register('./service-worker.js')
                 .catch(err => console.log('Service Worker registration failed:', err));
@@ -77,6 +80,94 @@ class VibeApp {
                 this.transitionToLogin();
             }
         }, 2000);
+    }
+
+    setupOfflineDetection() {
+        // Create offline banner
+        const banner = document.createElement('div');
+        banner.id = 'offline-banner';
+        banner.className = 'offline-banner';
+        banner.innerHTML = '⚠️ You are offline. Some features may not work.';
+        document.body.appendChild(banner);
+
+        // Listen for online/offline events
+        window.addEventListener('online', () => {
+            banner.classList.remove('show');
+            this.showToast('Back online! 🌐');
+        });
+
+        window.addEventListener('offline', () => {
+            banner.classList.add('show');
+            this.showToast('You are offline 📵');
+        });
+
+        // Check initial state
+        if (!navigator.onLine) {
+            banner.classList.add('show');
+        }
+    }
+
+    showSkeletonLoading(container, type = 'posts') {
+        if (!container) return;
+
+        let skeletonHTML = '';
+
+        if (type === 'posts') {
+            skeletonHTML = Array(3).fill(0).map(() => `
+                <div class="post-card glass-panel skeleton-post">
+                    <div class="skeleton-header">
+                        <div class="skeleton-avatar skeleton"></div>
+                        <div class="skeleton-text">
+                            <div class="skeleton-line skeleton" style="width: 30%;"></div>
+                            <div class="skeleton-line skeleton short"></div>
+                        </div>
+                    </div>
+                    <div class="skeleton-content skeleton"></div>
+                    <div class="skeleton-line skeleton" style="width: 60%;"></div>
+                </div>
+            `).join('');
+        } else if (type === 'profile') {
+            skeletonHTML = `
+                <div class="profile-container">
+                    <div class="profile-banner">
+                        <div class="profile-header glass-panel">
+                            <div class="skeleton-avatar skeleton" style="width: 140px; height: 140px;"></div>
+                            <div style="flex: 1;">
+                                <div class="skeleton-line skeleton" style="width: 40%; margin-bottom: 10px;"></div>
+                                <div class="skeleton-line skeleton short"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        container.innerHTML = skeletonHTML;
+    }
+
+    handleError(error, context = 'operation') {
+        console.error(`Error during ${context}:`, error);
+        
+        // Check if it's a network error
+        if (!navigator.onLine) {
+            this.showToast('No internet connection. Please check your network. 📵');
+            return;
+        }
+
+        // Check for specific Supabase errors
+        if (error?.message?.includes('JWT')) {
+            this.showToast('Session expired. Please log in again. 🔑');
+            this.services.auth.logout().then(() => this.transitionToLogin());
+            return;
+        }
+
+        if (error?.code === 'PGRST301') {
+            this.showToast('Database error. Please try again later. 🗄️');
+            return;
+        }
+
+        // Generic error message
+        this.showToast(`Failed to ${context}. Please try again. ⚠️`);
     }
 
     // Setup realtime subscriptions

@@ -4857,6 +4857,82 @@ body {
     box-shadow: 0 5px 15px rgba(157, 80, 187, 0.4);
 }
 
+/* --- PERFORMANCE OPTIMIZATIONS --- */
+
+/* GPU Acceleration for animated elements */
+.post-card,
+.reaction-btn,
+.profile-tab,
+.timeline-tab,
+.sidebar-link,
+.top-eight-card,
+.reaction-stage-one,
+.reaction-stage-two {
+    will-change: transform, opacity;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+/* Containment for better paint performance */
+.post-card {
+    contain: layout style;
+}
+
+.reactions-container {
+    contain: layout;
+}
+
+.profile-tabs-container {
+    contain: layout style;
+}
+
+/* Optimize scrolling performance */
+#post-feed,
+.mobile-sidebar-scroll,
+.top-eight-scroll-container {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Reduce motion for accessibility */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Touch Target Optimization */
+@media (pointer: coarse) {
+    .reaction-btn {
+        min-width: 48px;
+        min-height: 48px;
+        padding: 8px 10px;
+    }
+    
+    .timeline-tab {
+        min-height: 56px;
+        padding: 15px 10px;
+    }
+    
+    .sidebar-link {
+        min-height: 52px;
+        padding: 15px 20px;
+    }
+    
+    .action-btn {
+        min-height: 44px;
+        padding: 10px 16px;
+    }
+    
+    .nav-link {
+        min-height: 56px;
+    }
+}
+
 /* --- DRAMATIC REACTION ANIMATIONS --- */
 
 /* Stage One: Full-screen dramatic emoji burst */
@@ -5508,4 +5584,156 @@ body {
 .new-posts-indicator button:hover {
     background: rgba(255, 255, 255, 0.3);
     transform: scale(1.05);
+}
+
+/* --- LOADING STATES & SKELETONS --- */
+
+.skeleton {
+    background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.05) 25%,
+        rgba(255, 255, 255, 0.1) 50%,
+        rgba(255, 255, 255, 0.05) 75%
+    );
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.5s infinite;
+    border-radius: 8px;
+}
+
+@keyframes skeletonShimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.skeleton-post {
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.skeleton-header {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 15px;
+}
+
+.skeleton-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+}
+
+.skeleton-text {
+    flex: 1;
+}
+
+.skeleton-line {
+    height: 12px;
+    margin-bottom: 8px;
+}
+
+.skeleton-line.short {
+    width: 40%;
+}
+
+.skeleton-content {
+    height: 100px;
+    margin-bottom: 15px;
+}
+
+/* Error States */
+.error-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-dim);
+}
+
+.error-state-icon {
+    font-size: 3rem;
+    margin-bottom: 15px;
+}
+
+.error-state-title {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: var(--text-main);
+}
+
+.error-state-message {
+    font-size: 0.95rem;
+    margin-bottom: 20px;
+}
+
+.retry-button {
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    border: none;
+    color: white;
+    padding: 12px 24px;
+    border-radius: 25px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.retry-button:hover {
+    transform: scale(1.05);
+    box-shadow: 0 5px 20px rgba(157, 80, 187, 0.4);
+}
+
+/* Offline State */
+.offline-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(90deg, #dc2626, #f97316);
+    color: white;
+    text-align: center;
+    padding: 10px;
+    font-weight: 700;
+    z-index: 10001;
+    transform: translateY(-100%);
+    transition: transform 0.3s ease;
+}
+
+.offline-banner.show {
+    transform: translateY(0);
+}
+
+/* Loading Spinner Variants */
+.spinner-small {
+    width: 20px;
+    height: 20px;
+    border-width: 2px;
+}
+
+.spinner-large {
+    width: 60px;
+    height: 60px;
+    border-width: 4px;
+}
+
+/* Button Loading State */
+.btn-loading {
+    position: relative;
+    color: transparent !important;
+    pointer-events: none;
+}
+
+.btn-loading::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 20px;
+    height: 20px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
 }
