@@ -5128,3 +5128,114 @@ body {
         filter: hue-rotate(30deg);
     }
 }
+
+/* --- TIMELINE TABS --- */
+
+.timeline-tabs-container {
+    position: relative;
+    margin-bottom: 20px;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 16px;
+    padding: 5px;
+}
+
+.timeline-tabs {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.timeline-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.timeline-tab {
+    flex: 1;
+    min-width: 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 8px;
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    color: var(--text-dim);
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.timeline-tab:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-main);
+}
+
+.timeline-tab.active {
+    background: linear-gradient(135deg, rgba(157, 80, 187, 0.3), rgba(255, 100, 50, 0.3));
+    color: var(--text-main);
+    box-shadow: 0 4px 15px rgba(157, 80, 187, 0.3);
+}
+
+.timeline-tab.active::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 20%;
+    right: 20%;
+    height: 3px;
+    background: var(--primary-orange);
+    border-radius: 2px;
+    box-shadow: 0 0 10px var(--primary-orange);
+}
+
+.tab-icon {
+    font-size: 1.3rem;
+    transition: transform 0.3s ease;
+}
+
+.timeline-tab:hover .tab-icon {
+    transform: scale(1.1);
+}
+
+.timeline-tab.active .tab-icon {
+    transform: scale(1.15);
+}
+
+/* Swipe hint */
+.swipe-hint {
+    text-align: center;
+    padding: 15px;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    animation: swipeHintPulse 2s ease-in-out infinite;
+}
+
+.swipe-hint.hidden {
+    display: none;
+}
+
+@keyframes swipeHintPulse {
+    0%, 100% {
+        opacity: 0.5;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+/* Home feed transitions */
+#post-feed {
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+#post-feed.switching {
+    opacity: 0;
+    transform: translateX(-20px);
+}

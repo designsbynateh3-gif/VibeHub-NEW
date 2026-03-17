@@ -272,14 +272,8 @@ class VibeApp {
         try {
             switch (view) {
                 case 'home': {
-                    const posts = await this.services.data.getPosts();
-                    console.log('Home view - received posts:', posts?.length || 0);
-                    console.log('Sample post data:', posts?.[0]);
-                    // Small delay to ensure DOM is ready
-                    await new Promise(r => setTimeout(r, 50));
-                    container.innerHTML = this.getHomeHTML(posts);
-                    this.attachPostReactionEvents();
-                    this.attachMoodGlowEvents();
+                    // Initialize home with default Vibeline tab
+                    await this.renderHomeFeed('vibeline');
                     break;
                 }
                 case 'vibestream': {
@@ -1224,40 +1218,212 @@ class VibeApp {
         this.navigate('profile');
     }
 
-    getHomeHTML(posts) {
-        console.log('getHomeHTML called with posts:', posts?.length || 0);
-        console.log('First post:', posts?.[0]);
+    async renderHomeFeed(activeTab = 'vibeline') {
+        const container = document.getElementById('view-container');
+        if (!container) return;
         
-        if (!posts || posts.length === 0) {
-            return `
+        // Store active tab in state
+        State.currentHomeTab = activeTab;
+        
+        // Show loading
+        container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+        
+        try {
+            // Fetch posts based on active tab
+            let posts = [];
+            switch(activeTab) {
+                case 'vibeline':
+                    posts = await this.getVibelineFeed();
+                    break;
+                case 'trending':
+                    posts = await this.getTrendingFeed();
+                    break;
+                case 'wevibin':
+                    posts = await this.getWeVibinFeed();
+                    break;
+                case 'friends':
+                    posts = await this.getFriendsFeed();
+                    break;
+                default:
+                    posts = await this.getVibelineFeed();
+            }
+            
+            // Small delay for smooth transition
+            await new Promise(r => setTimeout(r, 100));
+            
+            // Render home with tabs
+            container.innerHTML = this.getHomeHTMLWithTabs(posts, activeTab);
+            
+            // Attach event listeners
+            this.attachPostReactionEvents();
+            this.attachMoodGlowEvents();
+            this.attachHomeTabSwipe();
+            
+        } catch (err) {
+            console.error('Error rendering home feed:', err);
+            container.innerHTML = `
                 <div class="view-header animate-fade">
                     <h1 class="view-title">The Pulse</h1>
                     <p class="text-dim">Connect minds. Share vibes. Elevate consciousness.</p>
                 </div>
                 <div class="empty-state">
-                    <span style="font-size:3rem">🌌</span>
-                    <p>No vibes detected in your stream.</p>
-                    <button class="btn-primary" onclick="window.App.showCreatePostModal()">Be the first to post</button>
+                    <span style="font-size:3rem">⚠️</span>
+                    <p>Could not load feed. Please try again.</p>
+                    <button class="btn-primary" onclick="window.App.renderHomeFeed('${activeTab}')">Retry</button>
                 </div>`;
         }
-        
-        const postsHTML = posts.map(p => Components.post(p)).join('');
-        console.log('Generated posts HTML length:', postsHTML.length);
+    }
+    
+    getHomeHTMLWithTabs(posts, activeTab) {
+        const postsHTML = posts && posts.length > 0 
+            ? posts.map(p => Components.post(p)).join('')
+            : '<div class="empty-state"><p>No posts in this feed yet.</p></div>';
         
         return `
             <div class="view-header animate-fade">
                 <h1 class="view-title">The Pulse</h1>
                 <p class="text-dim">Connect minds. Share vibes. Elevate consciousness.</p>
             </div>
+            
+            <!-- Timeline Tabs -->
+            <div class="timeline-tabs-container">
+                <div class="timeline-tabs" id="timeline-tabs">
+                    <button class="timeline-tab ${activeTab === 'vibeline' ? 'active' : ''}" 
+                            data-tab="vibeline"
+                            onclick="window.App.switchHomeTab('vibeline')">
+                        <span class="tab-icon">🌊</span>
+                        <span class="tab-label">Vibeline</span>
+                    </button>
+                    <button class="timeline-tab ${activeTab === 'trending' ? 'active' : ''}" 
+                            data-tab="trending"
+                            onclick="window.App.switchHomeTab('trending')">
+                        <span class="tab-icon">🔥</span>
+                        <span class="tab-label">Trending</span>
+                    </button>
+                    <button class="timeline-tab ${activeTab === 'wevibin' ? 'active' : ''}" 
+                            data-tab="wevibin"
+                            onclick="window.App.switchHomeTab('wevibin')">
+                        <span class="tab-icon">💫</span>
+                        <span class="tab-label">We Vibin'</span>
+                    </button>
+                    <button class="timeline-tab ${activeTab === 'friends' ? 'active' : ''}" 
+                            data-tab="friends"
+                            onclick="window.App.switchHomeTab('friends')">
+                        <span class="tab-icon">👥</span>
+                        <span class="tab-label">Friends</span>
+                    </button>
+                </div>
+                <div class="tab-indicator" id="tab-indicator"></div>
+            </div>
+            
             <div class="trending-bar glass-panel">
                 <span class="trending-label">🔥 Trending:</span>
                 <span class="trending-topic">#Vibes</span>
                 <span class="trending-topic">#Live</span>
                 <span class="trending-topic">#SyncRooms</span>
             </div>
-            <div id="post-feed">
+            
+            <div id="post-feed" class="home-feed-${activeTab}">
                 ${postsHTML}
-            </div>`;
+            </div>
+            
+            <div class="swipe-hint ${posts && posts.length > 0 ? '' : 'hidden'}">
+                <span>👆 Swipe to switch feeds</span>
+            </div>
+        `;
+    }
+    
+    async switchHomeTab(tab) {
+        if (State.currentHomeTab === tab) return;
+        await this.renderHomeFeed(tab);
+    }
+    
+    // Feed algorithms
+    async getVibelineFeed() {
+        // All posts from all users, chronological
+        try {
+            const posts = await this.services.data.getPosts(50);
+            return posts || [];
+        } catch (err) {
+            console.error('Error getting Vibeline feed:', err);
+            return [];
+        }
+    }
+    
+    async getTrendingFeed() {
+        // Posts with high engagement in last 24 hours
+        try {
+            const posts = await this.services.data.getTrendingPosts(24, 50);
+            return posts || [];
+        } catch (err) {
+            console.error('Error getting Trending feed:', err);
+            return [];
+        }
+    }
+    
+    async getWeVibinFeed() {
+        // Posts matching user's vibe/interests
+        try {
+            if (!State.user) return await this.getVibelineFeed();
+            
+            // Get user's dominant vibe
+            const userVibe = await this.calculateUserVibe(State.user.id);
+            
+            // Get posts with similar vibe
+            const posts = await this.services.data.getPostsByVibe(userVibe.type, 50);
+            return posts || [];
+        } catch (err) {
+            console.error('Error getting We Vibin feed:', err);
+            return [];
+        }
+    }
+    
+    async getFriendsFeed() {
+        // Posts from mutual connections only
+        try {
+            if (!State.user) return [];
+            
+            const posts = await this.services.data.getFriendsPosts(State.user.id, 50);
+            return posts || [];
+        } catch (err) {
+            console.error('Error getting Friends feed:', err);
+            return [];
+        }
+    }
+    
+    attachHomeTabSwipe() {
+        const tabs = ['vibeline', 'trending', 'wevibin', 'friends'];
+        const feedContainer = document.getElementById('post-feed');
+        if (!feedContainer) return;
+        
+        let touchStartX = 0;
+        let touchEndX = 0;
+        const minSwipeDistance = 100;
+        
+        feedContainer.addEventListener('touchstart', (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+        
+        feedContainer.addEventListener('touchend', (e) => {
+            touchEndX = e.changedTouches[0].screenX;
+            handleSwipe();
+        }, { passive: true });
+        
+        const handleSwipe = () => {
+            const swipeDistance = touchEndX - touchStartX;
+            const currentTab = State.currentHomeTab || 'vibeline';
+            const currentIndex = tabs.indexOf(currentTab);
+            
+            if (Math.abs(swipeDistance) > minSwipeDistance) {
+                if (swipeDistance < 0 && currentIndex < tabs.length - 1) {
+                    // Swipe left - next tab
+                    this.switchHomeTab(tabs[currentIndex + 1]);
+                } else if (swipeDistance > 0 && currentIndex > 0) {
+                    // Swipe right - previous tab
+                    this.switchHomeTab(tabs[currentIndex - 1]);
+                }
+            }
+        };
     }
 
     getAuthHTML(mode) {

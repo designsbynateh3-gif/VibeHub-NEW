@@ -1008,6 +1008,141 @@ export class DataService {
             return null;
         }
     }
+
+    // Timeline Feed Methods
+    async getTrendingPosts(hours = 24, limit = 50) {
+        try {
+            const since = new Date();
+            since.setHours(since.getHours() - hours);
+            
+            const { data: posts, error } = await supabaseClient
+                .from('posts')
+                .select(`
+                    *,
+                    users:user_id (id, name, username, avatar_url)
+                `)
+                .gte('created_at', since.toISOString())
+                .order('engagement', { ascending: false })
+                .limit(limit);
+            
+            if (error) throw error;
+            
+            return posts?.map(post => ({
+                id: post.id,
+                content: post.content,
+                media: post.media,
+                userId: post.user_id,
+                displayName: post.users?.name || post.users?.username,
+                handle: post.users?.username,
+                avatar: post.users?.avatar_url,
+                timestamp: new Date(post.created_at).toLocaleDateString(),
+                reactions: post.reactions || {},
+                engagement: post.engagement || 0
+            })) || [];
+        } catch (error) {
+            console.error('Error getting trending posts:', error);
+            return [];
+        }
+    }
+
+    async getPostsByVibe(vibeType, limit = 50) {
+        try {
+            // Get posts where the dominant reaction matches the vibe type
+            const { data: posts, error } = await supabaseClient
+                .from('posts')
+                .select(`
+                    *,
+                    users:user_id (id, name, username, avatar_url)
+                `)
+                .not('reactions', 'is', null)
+                .order('created_at', { ascending: false })
+                .limit(limit * 2); // Get more to filter
+            
+            if (error) throw error;
+            
+            // Filter posts where the specified vibe is dominant
+            const filteredPosts = posts?.filter(post => {
+                const reactions = post.reactions || {};
+                let maxCount = 0;
+                let dominantType = '';
+                
+                Object.entries(reactions).forEach(([type, count]) => {
+                    const c = parseInt(count) || 0;
+                    if (c > maxCount) {
+                        maxCount = c;
+                        dominantType = type;
+                    }
+                });
+                
+                return dominantType === vibeType;
+            }).slice(0, limit);
+            
+            return filteredPosts?.map(post => ({
+                id: post.id,
+                content: post.content,
+                media: post.media,
+                userId: post.user_id,
+                displayName: post.users?.name || post.users?.username,
+                handle: post.users?.username,
+                avatar: post.users?.avatar_url,
+                timestamp: new Date(post.created_at).toLocaleDateString(),
+                reactions: post.reactions || {},
+                engagement: post.engagement || 0
+            })) || [];
+        } catch (error) {
+            console.error('Error getting posts by vibe:', error);
+            return [];
+        }
+    }
+
+    async getFriendsPosts(userId, limit = 50) {
+        try {
+            // First get user's friends
+            const { data: friendships, error: friendError } = await supabaseClient
+                .from('friends')
+                .select('friend_id, user_id')
+                .eq('status', 'accepted')
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+            
+            if (friendError) throw friendError;
+            
+            // Extract friend IDs
+            const friendIds = friendships?.map(f => 
+                f.user_id === userId ? f.friend_id : f.user_id
+            ) || [];
+            
+            if (friendIds.length === 0) return [];
+            
+            // Get posts from friends
+            const { data: posts, error } = await supabaseClient
+                .from('posts')
+                .select(`
+                    *,
+                    users:user_id (id, name, username, avatar_url)
+                `)
+                .in('user_id', friendIds)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+            
+            if (error) throw error;
+            
+            return posts?.map(post => ({
+                id: post.id,
+                content: post.content,
+                media: post.media,
+                userId: post.user_id,
+                displayName: post.users?.name || post.users?.username,
+                handle: post.users?.username,
+                avatar: post.users?.avatar_url,
+                timestamp: new Date(post.created_at).toLocaleDateString(),
+                reactions: post.reactions || {},
+                engagement: post.engagement || 0
+            })) || [];
+        } catch (error) {
+            console.error('Error getting friends posts:', error);
+            return [];
+        }
+    }
 }
 
 // --- VIDEO SERVICE (VibeStream) ---
