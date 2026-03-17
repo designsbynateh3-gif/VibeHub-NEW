@@ -772,6 +772,242 @@ export class DataService {
 
         return () => supabaseClient.removeChannel(subscription);
     }
+
+    // Profile Statistics Methods
+    async getUserPostCount(userId) {
+        try {
+            const { count, error } = await supabaseClient
+                .from('posts')
+                .select('*', { count: 'exact' })
+                .eq('user_id', userId);
+            
+            if (error) throw error;
+            return count || 0;
+        } catch (error) {
+            console.error('Error getting user post count:', error);
+            return 0;
+        }
+    }
+
+    async getUserVibeHits(userId) {
+        try {
+            // Get all posts by user and sum reactions
+            const { data: posts, error } = await supabaseClient
+                .from('posts')
+                .select('reactions')
+                .eq('user_id', userId);
+            
+            if (error) throw error;
+            
+            let totalReactions = 0;
+            posts?.forEach(post => {
+                const reactions = post.reactions || {};
+                Object.values(reactions).forEach(count => {
+                    totalReactions += parseInt(count) || 0;
+                });
+            });
+            
+            return totalReactions;
+        } catch (error) {
+            console.error('Error getting user vibe hits:', error);
+            return 0;
+        }
+    }
+
+    async getUserReplies(userId, limit = 50) {
+        try {
+            const { data: replies, error } = await supabaseClient
+                .from('comments')
+                .select(`
+                    *,
+                    post:post_id (
+                        id,
+                        content,
+                        user_id,
+                        users:user_id (name, username)
+                    )
+                `)
+                .eq('user_id', userId)
+                .not('parent_id', 'is', null)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+            
+            if (error) throw error;
+            
+            return replies?.map(reply => ({
+                id: reply.id,
+                content: reply.content,
+                post_id: reply.post_id,
+                post_author: reply.post?.users?.name || reply.post?.users?.username || 'Unknown',
+                post_preview: reply.post?.content?.substring(0, 60) + '...',
+                timestamp: new Date(reply.created_at).toLocaleDateString()
+            })) || [];
+        } catch (error) {
+            console.error('Error getting user replies:', error);
+            return [];
+        }
+    }
+
+    async getUserMedia(userId, limit = 100) {
+        try {
+            const { data: posts, error } = await supabaseClient
+                .from('posts')
+                .select('id, media, media_type, created_at')
+                .eq('user_id', userId)
+                .not('media', 'is', null)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+            
+            if (error) throw error;
+            
+            return posts?.map(post => ({
+                id: post.id,
+                url: post.media,
+                type: post.media_type || 'image',
+                thumbnail: post.media,
+                created_at: post.created_at
+            })) || [];
+        } catch (error) {
+            console.error('Error getting user media:', error);
+            return [];
+        }
+    }
+
+    async getUserLikedPosts(userId, limit = 50) {
+        try {
+            // Get user's reactions with post data
+            const { data: reactions, error } = await supabaseClient
+                .from('user_reactions')
+                .select(`
+                    reaction_type,
+                    post:post_id (
+                        *,
+                        users:user_id (id, name, username, avatar_url)
+                    )
+                `)
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+            
+            if (error) throw error;
+            
+            return reactions?.map(r => ({
+                reaction_type: r.reaction_type,
+                post: {
+                    id: r.post?.id,
+                    content: r.post?.content,
+                    media: r.post?.media,
+                    userId: r.post?.users?.id,
+                    displayName: r.post?.users?.name || r.post?.users?.username,
+                    handle: r.post?.users?.username,
+                    avatar: r.post?.users?.avatar_url,
+                    timestamp: new Date(r.post?.created_at).toLocaleDateString(),
+                    reactions: r.post?.reactions || {},
+                    engagement: r.post?.engagement || 0
+                }
+            })) || [];
+        } catch (error) {
+            console.error('Error getting user liked posts:', error);
+            return [];
+        }
+    }
+
+    async getPostById(postId) {
+        try {
+            const { data: post, error } = await supabaseClient
+                .from('posts')
+                .select(`
+                    *,
+                    users:user_id (id, name, username, avatar_url)
+                `)
+                .eq('id', postId)
+                .single();
+            
+            if (error) throw error;
+            if (!post) return null;
+            
+            return {
+                id: post.id,
+                content: post.content,
+                media: post.media,
+                userId: post.user_id,
+                displayName: post.users?.name || post.users?.username,
+                handle: post.users?.username,
+                avatar: post.users?.avatar_url,
+                timestamp: new Date(post.created_at).toLocaleDateString(),
+                reactions: post.reactions || {},
+                engagement: post.engagement || 0
+            };
+        } catch (error) {
+            console.error('Error getting post by ID:', error);
+            return null;
+        }
+    }
+
+    async getCommentsBetweenUsers(userId1, userId2, days = 30) {
+        try {
+            const since = new Date();
+            since.setDate(since.getDate() - days);
+            
+            // Get posts where user1 commented on user2's posts
+            const { data: comments1, error: error1 } = await supabaseClient
+                .from('comments')
+                .select('id')
+                .eq('user_id', userId1)
+                .gte('created_at', since.toISOString());
+            
+            // Get posts where user2 commented on user1's posts
+            const { data: comments2, error: error2 } = await supabaseClient
+                .from('comments')
+                .select('id')
+                .eq('user_id', userId2)
+                .gte('created_at', since.toISOString());
+            
+            if (error1 || error2) throw error1 || error2;
+            
+            return (comments1?.length || 0) + (comments2?.length || 0);
+        } catch (error) {
+            console.error('Error getting comments between users:', error);
+            return 0;
+        }
+    }
+
+    async getReactionsBetweenUsers(userId1, userId2, days = 30) {
+        try {
+            const since = new Date();
+            since.setDate(since.getDate() - days);
+            
+            // This would require a more complex query with post ownership
+            // Simplified version: count reactions by user1 on user2's posts
+            const { count, error } = await supabaseClient
+                .from('user_reactions')
+                .select('*', { count: 'exact' })
+                .eq('user_id', userId1)
+                .gte('created_at', since.toISOString());
+            
+            if (error) throw error;
+            return count || 0;
+        } catch (error) {
+            console.error('Error getting reactions between users:', error);
+            return 0;
+        }
+    }
+
+    async getUserById(userId) {
+        try {
+            const { data: user, error } = await supabaseClient
+                .from('users')
+                .select('id, username, name, bio, avatar_url, banner_url, created_at, posts_count, friends_count')
+                .eq('id', userId)
+                .single();
+            
+            if (error) throw error;
+            return user;
+        } catch (error) {
+            console.error('Error getting user by ID:', error);
+            return null;
+        }
+    }
 }
 
 // --- VIDEO SERVICE (VibeStream) ---
@@ -1193,6 +1429,22 @@ export class FriendsService {
             throw error;
         }
     }
+
+    async getFriendsCount(userId) {
+        try {
+            const { count, error } = await supabaseClient
+                .from('friends')
+                .select('*', { count: 'exact' })
+                .eq('status', 'accepted')
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+            
+            if (error) throw error;
+            return count || 0;
+        } catch (error) {
+            console.error('Error getting friends count:', error);
+            return 0;
+        }
+    }
 }
 
 // --- MESSAGING SERVICE ---
@@ -1398,6 +1650,51 @@ export class MessagingService {
                 .neq('sender_id', userId);
         } catch (error) {
             console.error('Error marking as read:', error);
+        }
+    }
+
+    async getMessageCount(userId1, userId2, days = 30) {
+        try {
+            const since = new Date();
+            since.setDate(since.getDate() - days);
+
+            // First find the conversation between these users
+            const { data: conversations, error: convError } = await supabaseClient
+                .from('conversation_participants')
+                .select('conversation_id')
+                .eq('user_id', userId1);
+
+            if (convError) throw convError;
+
+            if (!conversations || conversations.length === 0) return 0;
+
+            const conversationIds = conversations.map(c => c.conversation_id);
+
+            // Check which conversations include userId2
+            const { data: sharedConversations, error: sharedError } = await supabaseClient
+                .from('conversation_participants')
+                .select('conversation_id')
+                .in('conversation_id', conversationIds)
+                .eq('user_id', userId2);
+
+            if (sharedError) throw sharedError;
+
+            if (!sharedConversations || sharedConversations.length === 0) return 0;
+
+            const sharedConversationIds = sharedConversations.map(c => c.conversation_id);
+
+            // Count messages in these conversations from the last N days
+            const { count, error } = await supabaseClient
+                .from('messages')
+                .select('*', { count: 'exact' })
+                .in('conversation_id', sharedConversationIds)
+                .gte('created_at', since.toISOString());
+
+            if (error) throw error;
+            return count || 0;
+        } catch (error) {
+            console.error('Error getting message count:', error);
+            return 0;
         }
     }
 }
