@@ -1824,7 +1824,103 @@ body {
     box-shadow: 0 0 8px var(--accent-cyan);
 }
 
-/* --- Animated Reactions --- */
+/* --- Dramatic Reaction Animation --- */
+.reaction-pop-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+    pointer-events: none;
+    background: radial-gradient(circle at center, rgba(0,0,0,0.3) 0%, transparent 70%);
+}
+
+.reaction-pop-emoji {
+    font-size: 180px;
+    animation: reactionPopDramatic 1.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    filter: drop-shadow(0 0 100px currentColor) drop-shadow(0 0 50px currentColor);
+    text-shadow: 0 0 120px currentColor, 0 0 60px currentColor;
+}
+
+.reaction-pop-text {
+    position: absolute;
+    bottom: calc(50% - 120px);
+    font-size: 36px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 6px;
+    color: white;
+    text-shadow: 0 0 30px currentColor, 0 0 60px currentColor, 0 0 90px currentColor;
+    animation: reactionTextPop 1.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    animation-delay: 0.15s;
+    opacity: 0;
+    transform: scale(0.5);
+}
+
+@keyframes reactionPopDramatic {
+    0% {
+        transform: scale(0) rotate(-30deg);
+        opacity: 0;
+    }
+    20% {
+        transform: scale(3) rotate(15deg);
+        opacity: 1;
+    }
+    40% {
+        transform: scale(2.5) rotate(-10deg);
+    }
+    60% {
+        transform: scale(2) rotate(5deg);
+    }
+    80% {
+        transform: scale(1.5) rotate(-2deg);
+        opacity: 0.9;
+    }
+    100% {
+        transform: scale(0.3) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+@keyframes reactionTextPop {
+    0% {
+        transform: translateY(40px) scale(0.3);
+        opacity: 0;
+    }
+    25% {
+        transform: translateY(-15px) scale(1.3);
+        opacity: 1;
+    }
+    50% {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(-60px) scale(0.7);
+        opacity: 0;
+    }
+}
+
+/* Reaction color variations for dramatic effect */
+.reaction-pop-overlay.like { color: #3b82f6; }
+.reaction-pop-overlay.dislike { color: #ef4444; }
+.reaction-pop-overlay.gross { color: #22c55e; }
+.reaction-pop-overlay.heat { color: #f97316; }
+.reaction-pop-overlay.cold { color: #06b6d4; }
+.reaction-pop-overlay.wild { color: #a855f7; }
+.reaction-pop-overlay.mindblown { color: #8b5cf6; }
+.reaction-pop-overlay.respect { color: #eab308; }
+.reaction-pop-overlay.relate { color: #14b8a6; }
+.reaction-pop-overlay.cap { color: #dc2626; }
+.reaction-pop-overlay.laugh { color: #facc15; }
+.reaction-pop-overlay.admire { color: #ec4899; }
+
+/* Legacy reaction pop (keep for compatibility) */
 .reaction-pop {
     position: absolute;
     pointer-events: none;

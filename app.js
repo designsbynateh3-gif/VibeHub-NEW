@@ -1442,13 +1442,13 @@ class VibeApp {
             // Toggle active class on button
             buttonEl.classList.toggle('active', result.added);
 
-            // Trigger popup
-            const rect = buttonEl.getBoundingClientRect();
+            // Trigger dramatic reaction popup
             const emojis = { 
-                like: '👍', dislike: '👎', heat: '🔥', admire: '✨', 
-                cap: '🧢', wild: '🦁', cold: '🥶', mindblown: '🤯', respect: '🙏' 
+                like: '👍', dislike: '👎', gross: '🤢', heat: '🔥', 
+                cold: '🥶', wild: '🦁', mindblown: '🤯', respect: '🙏',
+                relate: '💯', cap: '🧢', laugh: '😂', admire: '✨' 
             };
-            this.triggerReactionPopup(rect.x, rect.y, emojis[type] || '✨');
+            this.triggerReactionPopup(0, 0, emojis[type] || '✨', type);
         } catch (err) {
             console.error('Reaction error:', err);
             if (countEl) countEl.innerText = current; // Revert
@@ -1755,14 +1755,24 @@ class VibeApp {
         const textEl = document.getElementById('post-text-input');
         const mediaEl = document.getElementById('post-media-input');
         const text = textEl?.value?.trim();
+        const mediaFile = mediaEl?.files[0];
 
-        if (!text && !mediaEl?.files[0]) {
+        if (!text && !mediaFile) {
             this.showToast('Add some content to your vibe!');
             return;
         }
         if (!State.user) {
             this.showToast('Please log in first.');
             return;
+        }
+
+        // Validate video duration (30 seconds max)
+        if (mediaFile && mediaFile.type.startsWith('video/')) {
+            const isValidDuration = await this.validateVideoDuration(mediaFile, 30);
+            if (!isValidDuration) {
+                this.showToast('Video must be 30 seconds or less ⏱️');
+                return;
+            }
         }
 
         const submitBtn = document.getElementById('submit-post-btn');
@@ -1774,7 +1784,7 @@ class VibeApp {
                 userId: State.user.id,
                 handle: State.user.username,
                 content: text || '',
-                mediaFile: mediaEl?.files[0] || null,
+                mediaFile: mediaFile || null,
                 tags: []
             });
 
@@ -1785,6 +1795,24 @@ class VibeApp {
             this.showToast('Post failed: ' + err.message);
             if (submitBtn) submitBtn.disabled = false;
         }
+    }
+
+    validateVideoDuration(file, maxSeconds) {
+        return new Promise((resolve) => {
+            const video = document.createElement('video');
+            video.preload = 'metadata';
+            
+            video.onloadedmetadata = () => {
+                window.URL.revokeObjectURL(video.src);
+                resolve(video.duration <= maxSeconds);
+            };
+            
+            video.onerror = () => {
+                resolve(false);
+            };
+            
+            video.src = window.URL.createObjectURL(file);
+        });
     }
 
     async executeSearch(query) {
@@ -1921,14 +1949,27 @@ class VibeApp {
         setTimeout(() => toast.remove(), 3000);
     }
 
-    triggerReactionPopup(x, y, emoji) {
-        const p = document.createElement('div');
-        p.className = 'reaction-pop';
-        p.innerText = emoji;
-        p.style.left = x + 'px';
-        p.style.top = y + 'px';
-        document.body.appendChild(p);
-        setTimeout(() => p.remove(), 1000);
+    triggerReactionPopup(x, y, emoji, type) {
+        // Use dramatic full-screen animation
+        const label = Components.getReactionLabel ? Components.getReactionLabel(type) : type;
+        
+        const overlay = document.createElement('div');
+        overlay.className = `reaction-pop-overlay ${type}`;
+        overlay.innerHTML = `
+            <div class="reaction-pop-emoji">${emoji}</div>
+            <div class="reaction-pop-text">${label}</div>
+        `;
+        
+        document.body.appendChild(overlay);
+        
+        // Play sound effect if available
+        if (window.App?.playSound) {
+            window.App.playSound('reaction');
+        }
+        
+        setTimeout(() => {
+            overlay.remove();
+        }, 1200);
     }
 
     // --- DEBATE ROOM FUNCTIONS ---
