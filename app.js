@@ -3304,6 +3304,20 @@ class VibeApp {
                     </div>
                 </div>
                 
+                <!-- Badges Section -->
+                ${badges.length > 0 ? `
+                    <div class="mobile-profile-badges-section">
+                        <div class="mobile-profile-badges-row">
+                            ${badges.map(badge => `
+                                <span class="mobile-profile-badge ${badge.class}" title="${badge.description}">
+                                    <span class="badge-icon">${badge.icon}</span>
+                                    <span class="badge-name">${badge.label}</span>
+                                </span>
+                            `).join('')}
+                        </div>
+                    </div>
+                ` : ''}
+                
                 <!-- Action Buttons -->
                 <div class="mobile-profile-actions">
                     ${isOwnProfile ? `
@@ -3329,10 +3343,10 @@ class VibeApp {
                     `}
                 </div>
                 
-                <!-- Top Friends Section (Horizontal Scroll) -->
+                <!-- Top Vibes Section (Horizontal Scroll) -->
                 <div class="mobile-top-friends-section">
                     <div class="mobile-top-friends-header">
-                        <h3>Top Friends</h3>
+                        <h3>Top Vibes</h3>
                     </div>
                     <div class="mobile-top-friends-scroll">
                         ${mobileTopFriendsHTML}
