@@ -498,6 +498,13 @@ class VibeApp {
         }, 500);
     }
 
+    openGameHub() {
+        this.showLoadingScreen();
+        setTimeout(() => {
+            window.location.href = 'vibehub-game-lobby-v9.html';
+        }, 2000);
+    }
+
     createStars() {
         const starfield = document.getElementById('starfield');
         if (!starfield) return;
@@ -630,6 +637,10 @@ class VibeApp {
         // Store view data if provided
         if (data) {
             State.viewData = data;
+            // Set viewingUserId when navigating to profile with user ID
+            if (view === 'profile' && typeof data === 'string') {
+                State.viewingUserId = data;
+            }
         }
         
         history.pushState({ view }, '', `#${view}`);
@@ -699,6 +710,27 @@ class VibeApp {
                     container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
                     const debates = await this.services.debates.getActiveDebates();
                     container.innerHTML = this.getDebatesListHTML(debates);
+                    break;
+                }
+                case 'gameroom': {
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    
+                    // Pass current user to game lobby
+                    window.VibeHubUser = {
+                        name: State.user?.name || State.user?.username || 'Player',
+                        avatar: State.user?.avatar_emoji || '🧠'
+                    };
+                    
+                    // Load game lobby via iframe
+                    container.innerHTML = `
+                        <div class="gameroom-container">
+                            <iframe 
+                                src="vibehub-game-lobby-v9.html" 
+                                class="gameroom-iframe"
+                                allow="microphone; camera"
+                            ></iframe>
+                        </div>
+                    `;
                     break;
                 }
                 case 'search': {
@@ -1107,9 +1139,9 @@ class VibeApp {
             ? community.posts.map(p => `
                 <div class="post-card glass-panel">
                     <div class="post-header">
-                        <img src="${p.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + p.user_id}" class="post-avatar">
+                        <img src="${p.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + p.userId}" class="post-avatar" onclick="window.App.navigate('profile', '${p.userId}')" style="cursor: pointer;">
                         <div>
-                            <strong>${p.user?.name || p.user?.username || 'User'}</strong>
+                            <strong onclick="window.App.navigate('profile', '${p.userId}')" style="cursor: pointer;">${p.displayName || p.handle || 'User'}</strong>
                             <span class="text-dim">@${p.user?.username || 'user'}</span>
                         </div>
                     </div>
@@ -1469,9 +1501,9 @@ class VibeApp {
                     <div class="room-post-card glass-panel energy-${post.energy > 100 ? 'high' : post.energy > 50 ? 'medium' : 'low'}" style="--post-rank: ${index}">
                         ${index < 3 ? `<div class="trending-badge">🔥 Trending #${index + 1}</div>` : ''}
                         <div class="post-header">
-                            <img src="${post.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + post.user_id}" class="post-avatar">
+                            <img src="${post.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + post.userId}" class="post-avatar" onclick="window.App.navigate('profile', '${post.userId}')" style="cursor: pointer;">
                             <div class="post-meta">
-                                <strong>${post.user?.name || post.user?.username}</strong>
+                                <strong onclick="window.App.navigate('profile', '${post.userId}')" style="cursor: pointer;">${post.displayName || post.handle}</strong>
                                 <span class="text-dim">@${post.user?.username}</span>
                             </div>
                             <span class="post-energy">⚡ ${post.energy}</span>
@@ -1494,10 +1526,10 @@ class VibeApp {
                         ? '<div class="chat-empty">No messages yet. Say hi! 👋</div>'
                         : messages.map(msg => `
                             <div class="chat-message">
-                                <img src="${msg.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.user_id}" class="chat-avatar">
+                                <img src="${msg.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.userId}" class="chat-avatar" onclick="window.App.navigate('profile', '${msg.userId}')" style="cursor: pointer;">
                                 <div class="chat-content">
                                     <div class="chat-header">
-                                        <strong>${msg.user?.name || msg.user?.username}</strong>
+                                        <strong onclick="window.App.navigate('profile', '${msg.userId}')" style="cursor: pointer;">${msg.displayName || msg.handle}</strong>
                                         <span class="chat-time">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                     </div>
                                     <p class="chat-text">${msg.content}</p>
@@ -1555,9 +1587,9 @@ class VibeApp {
                         const badge = this.services.vibeRooms.getReputationBadge(m.reputation_score);
                         return `
                             <div class="member-card glass-panel">
-                                <img src="${m.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.user_id}" class="member-avatar">
+                                <img src="${m.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.user_id}" class="member-avatar" onclick="window.App.navigate('profile', '${m.user_id}')" style="cursor: pointer;">
                                 <div class="member-info">
-                                    <strong>${m.user?.name || m.user?.username}</strong>
+                                    <strong onclick="window.App.navigate('profile', '${m.user_id}')" style="cursor: pointer;">${m.user?.name || m.user?.username}</strong>
                                     <span class="member-role ${m.role}">${m.role}</span>
                                     <span class="reputation-badge ${badge.class}">${badge.icon} ${badge.label} (${m.reputation_score})</span>
                                 </div>
@@ -1593,10 +1625,10 @@ class VibeApp {
         if (messages.length !== currentCount) {
             container.innerHTML = messages.map(msg => `
                 <div class="chat-message">
-                    <img src="${msg.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.user_id}" class="chat-avatar">
+                    <img src="${msg.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.user_id}" class="chat-avatar" onclick="window.App.navigate('profile', '${msg.user_id}')" style="cursor: pointer;">
                     <div class="chat-content">
                         <div class="chat-header">
-                            <strong>${msg.user?.name || msg.user?.username}</strong>
+                            <strong onclick="window.App.navigate('profile', '${msg.user_id}')" style="cursor: pointer;">${msg.user?.name || msg.user?.username}</strong>
                             <span class="chat-time">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                         </div>
                         <p class="chat-text">${msg.content}</p>
@@ -2032,7 +2064,7 @@ class VibeApp {
                             return `
                                 <div class="message ${m.isMine ? 'message-sent' : 'message-received'}" data-id="${m.id}">
                                     ${!m.isMine && showAvatar 
-                                        ? '<img src="' + (m.senderAvatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.senderId) + '" class="message-avatar">' 
+                                        ? '<img src="' + (m.senderAvatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.senderId) + '" class="message-avatar" onclick="window.App.navigate(\'profile\', \'' + m.senderId + '\')" style="cursor: pointer;">' 
                                         : '<div class="message-avatar-placeholder"></div>'
                                     }
                                     <div class="message-content">
@@ -2143,7 +2175,7 @@ class VibeApp {
         
         const messageHTML = `
             <div class="message message-received" data-id="${message.id}">
-                <img src="${message.sender?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + message.sender_id}" class="message-avatar">
+                <img src="${message.sender?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + message.sender_id}" class="message-avatar" onclick="window.App.navigate('profile', '${message.sender_id}')" style="cursor: pointer;">
                 <div class="message-content">
                     <div class="message-bubble">
                         <p>${this.escapeHtml(message.content)}</p>

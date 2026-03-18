@@ -130,7 +130,7 @@
                 <button class="nav-link" data-view="debate" title="Debate">
                     <span class="icon">🗳️</span><span class="label">Debate</span>
                 </button>
-                <a href="vibehub-game-lobby-v9.html" class="nav-link" title="Game Hub">
+                <a href="#" class="nav-link" onclick="window.App.openGameHub(); return false;" title="Game Hub">
                     <span class="icon">🎮</span><span class="label">Game Hub</span>
                 </a>
                 <button class="nav-link" data-view="syncrooms" title="Sync Rooms">
@@ -227,7 +227,7 @@
                             <button class="sidebar-link" data-view="debate" onclick="window.App.navigate('debate'); window.App.toggleMobileMenu();">
                                 <span class="icon">🗳️</span> Debate Rooms
                             </button>
-                            <a href="vibehub-game-lobby-v9.html" class="sidebar-link">
+                            <a href="#" class="sidebar-link" onclick="window.App.openGameHub(); window.App.toggleMobileMenu(); return false;">
                                 <span class="icon">🎮</span> Game Hub
                             </a>
                             <button class="sidebar-link" data-view="vibematch" onclick="window.App.navigate('vibematch'); window.App.toggleMobileMenu();">
