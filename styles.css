@@ -4144,6 +4144,11 @@ body {
     .mobile-nav-links {
         display: none !important;
     }
+    
+    /* Show desktop-only elements */
+    .desktop-only {
+        display: flex !important;
+    }
 }
 
 /* --- PROFILE ENHANCEMENTS --- */
