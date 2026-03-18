@@ -2126,6 +2126,40 @@ export class DebateService {
         }
     }
 
+    async getActiveDebates(limit = 50) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('debate_rooms')
+                .select(`
+                    *,
+                    users!inner (id, username, name, avatar_url),
+                    debate_participants (count),
+                    debate_comments (count)
+                `)
+                .eq('is_active', true)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+
+            return data?.map(d => ({
+                id: d.id,
+                title: d.title,
+                description: d.description,
+                side_a_label: d.side_a_label,
+                side_b_label: d.side_b_label,
+                status: d.status || 'active',
+                created_by: d.users,
+                participant_count: d.debate_participants?.[0]?.count || 0,
+                comment_count: d.debate_comments?.[0]?.count || 0,
+                created_at: d.created_at
+            })) || [];
+        } catch (error) {
+            console.error('Error getting active debates:', error);
+            return [];
+        }
+    }
+
     async joinDebateSide(debateId, userId, side) {
         try {
             const { data, error } = await supabaseClient

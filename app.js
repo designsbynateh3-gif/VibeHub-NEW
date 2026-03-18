@@ -607,6 +607,13 @@ class VibeApp {
                     container.innerHTML = this.getCommunitiesHTML(communities);
                     break;
                 }
+                case 'debate': {
+                    // Debate Rooms - separate from Communities
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    const debates = await this.services.debates.getActiveDebates();
+                    container.innerHTML = this.getDebatesListHTML(debates);
+                    break;
+                }
                 case 'search': {
                     // FIXED: was falling to default for all users
                     container.innerHTML = this.getSearchHTML();
@@ -630,13 +637,13 @@ class VibeApp {
                     if (State.viewingUserId && State.viewingUserId !== State.user?.id) {
                         const profileUser = await this.services.data.getUserById(State.viewingUserId);
                         if (profileUser) {
-                            container.innerHTML = this.getProfileHTML(profileUser);
+                            container.innerHTML = await this.getProfileHTML(profileUser, false);
                             this.attachProfileEvents();
                         } else {
                             container.innerHTML = '<div class="error-view"><h2>User not found</h2></div>';
                         }
                     } else {
-                        container.innerHTML = this.getProfileHTML(State.user);
+                        container.innerHTML = await this.getProfileHTML(State.user, true);
                         this.attachProfileEvents();
                     }
                     break;
@@ -880,6 +887,40 @@ class VibeApp {
                     : `<div class="empty-state">
                            <span style="font-size:3rem">👥</span>
                            <p>No communities yet. The ecosystem is forming.</p>
+                       </div>`
+                }
+            </div>`;
+    }
+
+    getDebatesListHTML(debates) {
+        return `
+            <div class="view-header animate-fade">
+                <h1 class="view-title">Debate Rooms</h1>
+                <p class="text-dim">Challenge perspectives. Shape the discourse.</p>
+            </div>
+            <div class="debates-list">
+                ${debates && debates.length > 0
+                    ? debates.map(d => `
+                        <div class="debate-card glass-panel animate-slide-up" onclick="window.App.showDebateModal('${d.id}')">
+                            <div class="debate-header">
+                                <h3>${d.title || 'Untitled Debate'}</h3>
+                                <span class="debate-status ${d.status}">${d.status}</span>
+                            </div>
+                            <p>${d.description || 'Join the discussion.'}</p>
+                            <div class="debate-stats">
+                                <span>👥 ${d.participant_count || 0} participants</span>
+                                <span>💬 ${d.comment_count || 0} arguments</span>
+                            </div>
+                            <div class="debate-sides">
+                                <span class="side-a">${d.side_a_label || 'Side A'}</span>
+                                <span class="vs">VS</span>
+                                <span class="side-b">${d.side_b_label || 'Side B'}</span>
+                            </div>
+                        </div>`).join('')
+                    : `<div class="empty-state">
+                           <span style="font-size:3rem">🗳️</span>
+                           <p>No active debates. Start one!</p>
+                           <button class="btn-primary" onclick="window.App.showToast('Create debate feature coming soon!')">Start a Debate</button>
                        </div>`
                 }
             </div>`;
@@ -3240,6 +3281,12 @@ class VibeApp {
                 auraEl.className = `sidebar-user-aura ${userVibe.type}`;
             }
             
+            // Show/hide admin link based on user role
+            const adminLink = document.getElementById('sidebar-admin-link');
+            if (adminLink) {
+                adminLink.style.display = State.user.role === 'admin' ? 'flex' : 'none';
+            }
+            
             // Add click handler to navigate to profile
             const profileSection = document.getElementById('sidebar-user-profile');
             if (profileSection) {
@@ -3575,10 +3622,10 @@ class VibeApp {
         // STAGE 1: Full-screen dramatic emoji burst (0-600ms)
         this.showStageOneAnimation(emoji, type, color);
         
-        // STAGE 2: Emoji + label float up (600ms-1400ms)
+        // STAGE 2: Emoji + label float up (starts at 200ms, lasts longer)
         setTimeout(() => {
             this.showStageTwoAnimation(emoji, label, type, color, x, y);
-        }, 600);
+        }, 200); // Reduced from 600ms to 200ms for better responsiveness
         
         // Track reaction for energy build effect
         this.trackReactionForEnergyBuild(type);
@@ -3625,10 +3672,10 @@ class VibeApp {
         
         document.body.appendChild(stageTwo);
         
-        // Remove after animation
+        // Remove after animation (longer duration for Stage 2)
         setTimeout(() => {
             stageTwo.remove();
-        }, 800);
+        }, 1200); // Increased from 800ms to 1200ms
     }
     
     getReactionLabel(type) {
