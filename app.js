@@ -2711,8 +2711,10 @@ class VibeApp {
                         <div class="vibe-match-card glass-panel animate-slide-up">
                             <div class="vibe-match-badge">${m.vibeMatch}% Match</div>
                             <img src="${m.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.id}" 
-                                 class="vibe-match-avatar" alt="${m.name}">
-                            <h3>${m.name || m.username}</h3>
+                                 class="vibe-match-avatar" alt="${m.name}"
+                                 onclick="window.App.navigate('profile', '${m.id}')"
+                                 style="cursor: pointer;">
+                            <h3 onclick="window.App.navigate('profile', '${m.id}')" style="cursor: pointer;">${m.name || m.username}</h3>
                             <p class="text-dim">@${m.username}</p>
                             <p class="vibe-match-bio">${m.bio || ''}</p>
                             <div class="vibe-match-actions">
@@ -2768,9 +2770,11 @@ class VibeApp {
             <div class="request-card glass-panel">
                 <div class="request-info">
                     <img src="${request.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + request.requestId}" 
-                         class="request-avatar">
+                         class="request-avatar"
+                         onclick="window.App.navigate('profile', '${request.requestId}')"
+                         style="cursor: pointer;">
                     <div class="request-details">
-                        <strong>${request.name || request.username}</strong>
+                        <strong onclick="window.App.navigate('profile', '${request.requestId}')" style="cursor: pointer;">${request.name || request.username}</strong>
                         <span class="text-dim">@${request.username}</span>
                         <span class="request-time">${this.formatMessageTime(request.requestedAt)}</span>
                     </div>
