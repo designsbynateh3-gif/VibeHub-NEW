@@ -622,42 +622,30 @@ class VibeApp {
         }, 100);
     }
 
-    navigate(view, data = null) {
-        if (State.currentView === view && window.location.hash === `#${view}`) return;
-        
-        // Add to navigation stack
-        State.navStack.push({ view: State.currentView, data: State.viewData });
-        if (State.navStack.length > 10) State.navStack.shift(); // Limit stack size
-        
-        // Clear viewingUserId when navigating away from profile
-        if (view !== 'profile') {
-            State.viewingUserId = null;
-        }
-        
-        // Store view data if provided
-        if (data) {
-            State.viewData = data;
-            // Set viewingUserId when navigating to profile with user ID
-            if (view === 'profile' && typeof data === 'string') {
-                State.viewingUserId = data;
-            }
-        }
-        
-        history.pushState({ view }, '', `#${view}`);
-        this.renderView(view);
-    }
-
-    navigate(view) {
-        if (State.currentView === view && window.location.hash === `#${view}`) return;
-        
-        // Clear viewingUserId when navigating away from profile
-        if (view !== 'profile') {
-            State.viewingUserId = null;
-        }
-        
-        history.pushState({ view }, '', `#${view}`);
-        this.renderView(view);
-    }
+     navigate(view, data = null) {
+         if (State.currentView === view && window.location.hash === `#${view}`) return;
+         
+         // Add to navigation stack
+         State.navStack.push({ view: State.currentView, data: State.viewData });
+         if (State.navStack.length > 10) State.navStack.shift(); // Limit stack size
+         
+         // Clear viewingUserId when navigating away from profile
+         if (view !== 'profile') {
+             State.viewingUserId = null;
+         }
+         
+         // Store view data if provided
+         if (data) {
+             State.viewData = data;
+             // Set viewingUserId when navigating to profile with user ID
+             if (view === 'profile' && typeof data === 'string') {
+                 State.viewingUserId = data;
+             }
+         }
+         
+         history.pushState({ view }, '', `#${view}`);
+         this.renderView(view);
+     }
 
     async renderView(view, updateNav = true) {
         State.currentView = view;
@@ -3210,7 +3198,7 @@ class VibeApp {
                     <input type="password" id="login-password" class="login-input" placeholder="Password">
                     <button class="login-submit" onclick="window.App.handle${isLogin ? 'Login' : 'Register'}()">${isLogin ? 'Enter The Pulse' : 'Create Identity'}</button>
                     <div class="login-footer">
-                        <a href="#" onclick="window.App.navigate('${isLogin ? 'register' : 'login'}')">${isLogin ? 'Need an account? Register' : 'Already linked? Login'}</a>
+                        <a href="javascript:void(0)" onclick="event.preventDefault(); window.App?.navigate('${isLogin ? 'register' : 'login'}');">${isLogin ? 'Need an account? Register' : 'Already linked? Login'}</a>
                     </div>
                 </div>
             </div>`;

@@ -94,16 +94,17 @@ export class AuthService {
                 return this.mergeAuthAndProfile(authUser, existingProfile);
             }
 
-            // No profile — create one
-            const newProfile = {
-                id: authUser.id,
-                clerk_id: authUser.id,
-                username: authUser.email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_'),
-                name: authUser.user_metadata?.full_name || authUser.email.split('@')[0],
-                avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id,
-                email: authUser.email,
-                role: authUser.email === 'yamasseetechnology@gmail.com' ? 'admin' : 'user'
-            };
+             // No profile — create one
+             const emailPrefix = authUser.email ? authUser.email.split('@')[0] : 'user';
+             const newProfile = {
+                 id: authUser.id,
+                 clerk_id: authUser.id,
+                 username: emailPrefix.replace(/[^a-zA-Z0-9_]/g, '_'),
+                 name: authUser.user_metadata?.full_name || emailPrefix,
+                 avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id,
+                 email: authUser.email,
+                 role: authUser.email === 'yamasseetechnology@gmail.com' ? 'admin' : 'user'
+             };
 
             const { data: inserted, error: insertError } = await supabaseClient
                 .from('users')
@@ -123,58 +124,61 @@ export class AuthService {
             }
 
             return this.mergeAuthAndProfile(authUser, inserted || newProfile);
-        } catch (err) {
-            console.error('ensureProfileExists error:', err);
-            // Fallback: return auth user with a default role
-            return {
-                ...authUser,
-                role: authUser.email === 'yamasseetechnology@gmail.com' ? 'admin' : 'user',
-                username: authUser.email?.split('@')[0] || 'user',
-                name: authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'User',
-                avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id
-            };
-        }
+         } catch (err) {
+             console.error('ensureProfileExists error:', err);
+             // Fallback: return auth user with a default role
+             const emailPrefix = authUser.email ? authUser.email.split('@')[0] : 'user';
+             return {
+                 ...authUser,
+                 role: authUser.email === 'yamasseetechnology@gmail.com' ? 'admin' : 'user',
+                 username: emailPrefix || 'user',
+                 name: authUser.user_metadata?.full_name || emailPrefix || 'User',
+                 avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id
+             };
+         }
     }
 
-    // FIXED: Loads full profile from users table (for session restore on refresh)
-    async getFullProfile(authUser) {
-        try {
-            const { data: profile } = await supabaseClient
-                .from('users')
-                .select('id, username, name, avatar_url, bio, email, role, created_at, verified')
-                .eq('id', authUser.id)
-                .single();
+     // FIXED: Loads full profile from users table (for session restore on refresh)
+     async getFullProfile(authUser) {
+         try {
+             const { data: profile } = await supabaseClient
+                 .from('users')
+                 .select('id, username, name, avatar_url, bio, email, role, created_at, verified')
+                 .eq('id', authUser.id)
+                 .single();
+ 
+             if (profile) return this.mergeAuthAndProfile(authUser, profile);
+         } catch (err) {
+             console.warn('Could not load profile, using auth user:', err);
+         }
+         // Fallback
+         const emailPrefix = authUser.email ? authUser.email.split('@')[0] : 'user';
+         return {
+             ...authUser,
+             role: authUser.email === 'yamasseetechnology@gmail.com' ? 'admin' : 'user',
+             username: emailPrefix || 'user',
+             name: authUser.user_metadata?.full_name || emailPrefix || 'User',
+             avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id
+         };
+     }
 
-            if (profile) return this.mergeAuthAndProfile(authUser, profile);
-        } catch (err) {
-            console.warn('Could not load profile, using auth user:', err);
-        }
-        // Fallback
-        return {
-            ...authUser,
-            role: authUser.email === 'yamasseetechnology@gmail.com' ? 'admin' : 'user',
-            username: authUser.email?.split('@')[0] || 'user',
-            name: authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'User',
-            avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id
-        };
-    }
-
-    // Utility: merge Supabase auth user with profile row into one clean object
-    mergeAuthAndProfile(authUser, profile) {
-        return {
-            id: authUser.id,
-            email: authUser.email,
-            role: profile.role || 'user',            // role from users table
-            username: profile.username || authUser.email?.split('@')[0],
-            name: profile.name || authUser.user_metadata?.full_name || profile.username,
-            avatar_url: profile.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id,
-            bio: profile.bio || '',
-            verified: profile.verified || false,
-            created_at: profile.created_at || authUser.created_at,
-            // Keep original auth fields accessible
-            user_metadata: authUser.user_metadata
-        };
-    }
+     // Utility: merge Supabase auth user with profile row into one clean object
+     mergeAuthAndProfile(authUser, profile) {
+         const emailPrefix = authUser.email ? authUser.email.split('@')[0] : null;
+         return {
+             id: authUser.id,
+             email: authUser.email,
+             role: profile.role || 'user',            // role from users table
+             username: profile.username || emailPrefix || 'user',
+             name: profile.name || authUser.user_metadata?.full_name || profile.username || emailPrefix || 'User',
+             avatar_url: profile.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + authUser.id,
+             bio: profile.bio || '',
+             verified: profile.verified || false,
+             created_at: profile.created_at || authUser.created_at,
+             // Keep original auth fields accessible
+             user_metadata: authUser.user_metadata
+         };
+     }
 }
 
 // --- DATA SERVICE (Posts, Communities, Marketplace) ---
