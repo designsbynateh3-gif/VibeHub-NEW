@@ -1629,6 +1629,45 @@ body {
     color: var(--text-main);
 }
 
+/* Enhanced Action Buttons (Comment & Debate) */
+.action-btn {
+    padding: 10px 20px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    min-height: 44px;
+    min-width: 100px;
+    justify-content: center;
+}
+
+.action-btn:hover {
+    background: rgba(157, 80, 187, 0.15);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(157, 80, 187, 0.2);
+}
+
+.action-btn:active {
+    transform: translateY(0);
+}
+
+.action-debate {
+    background: linear-gradient(135deg, rgba(157, 80, 187, 0.2), rgba(255, 100, 50, 0.15));
+    border-color: rgba(157, 80, 187, 0.4);
+}
+
+.action-debate:hover {
+    background: linear-gradient(135deg, rgba(157, 80, 187, 0.3), rgba(255, 100, 50, 0.25));
+    border-color: rgba(157, 80, 187, 0.6);
+}
+
+/* Mobile adjustments for action buttons */
+@media (max-width: 768px) {
+    .action-btn {
+        padding: 8px 14px;
+        font-size: 0.85rem;
+        min-width: 80px;
+    }
+}
+
 /* All 12 Reaction Colors */
 .reaction-btn.active[data-type="like"] { color: #3b82f6; border-color: #3b82f6; box-shadow: 0 0 10px rgba(59, 130, 246, 0.3); }
 .reaction-btn.active[data-type="dislike"] { color: #ef4444; border-color: #ef4444; box-shadow: 0 0 10px rgba(239, 68, 68, 0.3); }

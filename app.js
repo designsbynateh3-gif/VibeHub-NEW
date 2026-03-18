@@ -16,7 +16,9 @@ const State = {
     syncRooms: [],
     messages: [],
     theme: 'dark',
-    viewData: {}
+    viewData: {},
+    navStack: [],
+    modalOpen: false
 };
 
 // --- CORE APP CLASS ---
@@ -551,9 +553,85 @@ class VibeApp {
         const adminTrigger = document.getElementById('admin-trigger');
         if (adminTrigger) adminTrigger.addEventListener('click', () => this.navigate('admin'));
 
+        // Enhanced back button handling
         window.addEventListener('popstate', (e) => {
-            if (e.state && e.state.view) this.renderView(e.state.view, false);
+            this.handleBackButton(e);
         });
+
+        // Prevent accidental app exit on mobile back button
+        window.addEventListener('beforeunload', (e) => {
+            if (State.modalOpen) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+    }
+
+    handleBackButton(e) {
+        // Priority 1: Close open modals
+        const modal = document.getElementById('modal-container');
+        const sidebar = document.getElementById('mobile-sidebar');
+        
+        if (modal && !modal.classList.contains('hidden')) {
+            this.closeModal();
+            // Push current state back to prevent actual back navigation
+            history.pushState({ view: State.currentView }, '', `#${State.currentView}`);
+            return;
+        }
+        
+        // Priority 2: Close mobile sidebar
+        if (sidebar && !sidebar.classList.contains('hidden')) {
+            this.toggleMobileMenu();
+            history.pushState({ view: State.currentView }, '', `#${State.currentView}`);
+            return;
+        }
+        
+        // Priority 3: Navigate back in app history
+        if (e.state && e.state.view) {
+            // Don't allow going back to login when logged in
+            if (State.user && e.state.view === 'login') {
+                history.pushState({ view: State.currentView }, '', `#${State.currentView}`);
+                return;
+            }
+            
+            this.renderView(e.state.view, false);
+            
+            // If at root and trying to go back, show exit confirmation
+            if (e.state.view === 'home' && State.navStack.length <= 1) {
+                this.showExitConfirmation();
+            }
+        }
+    }
+
+    showExitConfirmation() {
+        // Show a toast instead of blocking - mobile users expect to exit
+        this.showToast('Press back again to exit VibeHub 👋');
+        
+        // Push home state back so they can exit on next back
+        setTimeout(() => {
+            history.pushState({ view: 'home' }, '', '#home');
+        }, 100);
+    }
+
+    navigate(view, data = null) {
+        if (State.currentView === view && window.location.hash === `#${view}`) return;
+        
+        // Add to navigation stack
+        State.navStack.push({ view: State.currentView, data: State.viewData });
+        if (State.navStack.length > 10) State.navStack.shift(); // Limit stack size
+        
+        // Clear viewingUserId when navigating away from profile
+        if (view !== 'profile') {
+            State.viewingUserId = null;
+        }
+        
+        // Store view data if provided
+        if (data) {
+            State.viewData = data;
+        }
+        
+        history.pushState({ view }, '', `#${view}`);
+        this.renderView(view);
     }
 
     navigate(view) {
@@ -2953,6 +3031,7 @@ class VibeApp {
             </div>`;
 
         modal.classList.remove('hidden');
+        this.openModal();
         modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
 
         document.getElementById('post-media-input')?.addEventListener('change', (e) => {
@@ -3082,6 +3161,7 @@ class VibeApp {
         // Show loading first
         content.innerHTML = Components.commentsModal(postId, []);
         modal.classList.remove('hidden');
+        this.openModal();
         modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
 
         // Load comments
@@ -3216,7 +3296,16 @@ class VibeApp {
 
     closeModal() {
         const modal = document.getElementById('modal-container');
-        if (modal) modal.classList.add('hidden');
+        if (modal) {
+            modal.classList.add('hidden');
+            State.modalOpen = false;
+        }
+    }
+
+    openModal() {
+        State.modalOpen = true;
+        // Push a history state so back button can close the modal
+        history.pushState({ modal: true, view: State.currentView }, '', `#${State.currentView}`);
     }
 
     toggleMobileMenu() {
@@ -3844,6 +3933,7 @@ class VibeApp {
             
             content.innerHTML = Components.debateModal(postId, debate);
             modal.classList.remove('hidden');
+            this.openModal();
             modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
 
             if (debate) {
