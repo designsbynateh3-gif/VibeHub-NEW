@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, supabaseClient } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, ProfileService, supabaseClient } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -34,7 +34,8 @@ class VibeApp {
             messaging: new MessagingService(),
             notifications: new NotificationsService(),
             vibeSignals: new VibeSignalsService(),
-            debates: new DebateService()
+            debates: new DebateService(),
+            profile: new ProfileService()
         };
         // Mood glow state tracking
         this.activeGlowPostId = null;
@@ -2645,190 +2646,176 @@ class VibeApp {
         const bannerStyle = user.banner_url ? `background-image: url(${user.banner_url});` : '';
         const bgStyle = user.background_url ? `background-image: url(${user.background_url}); background-size: cover; background-position: center;` : '';
         
-        // Calculate user's vibe
-        const userVibe = await this.calculateUserVibe(user.id);
+        // Get top 2 vibes (reaction titles)
+        const topVibes = await this.getUserTopVibes(user.id);
         
-        // Generate badges based on user stats
+        // Generate badges based on user stats (500 threshold)
         const badges = this.generateUserBadges(user);
         
-        // Get enhanced stats
+        // Get enhanced stats (no friend count)
         const stats = await this.getUserStats(user.id);
-        
-        // Calculate vibe score
-        const vibeScore = this.calculateVibeScore(stats);
         
         // Get Top 8 with interaction data
         const topEightData = await this.getTopEightWithGlow(user.id, user.top_eight || []);
         
+        // Get vibe likes count and check if current user has liked
+        const vibeLikesCount = await this.services.profile.getVibeLikesCount(user.id);
+        const hasLikedVibe = !isOwnProfile ? await this.services.profile.hasVibeLiked(State.user.id, user.id) : false;
+        
+        // Get friendship status for visitor view
+        const friendshipStatus = !isOwnProfile ? await this.services.profile.getFriendshipStatus(State.user.id, user.id) : null;
+        
         // Get pinned post if exists
         const pinnedPost = user.pinned_post_id ? await this.services.data.getPostById(user.pinned_post_id) : null;
         
+        // Build Top 8 slots (always 8, fill empty for owner view)
+        const topEightSlots = this.buildTopEightSlots(topEightData, isOwnProfile);
+        
         return `
             <div class="profile-container animate-fade-in" ${bgStyle} data-user-id="${user.id}">
-                <div class="profile-banner" style="${bannerStyle}">
-                    <div class="profile-header glass-panel">
-                        <!-- Avatar with Vibe Aura -->
+                <!-- Cover Section -->
+                <div class="profile-cover" style="${bannerStyle}">
+                    <div class="profile-cover-overlay"></div>
+                </div>
+                
+                <!-- Profile Header -->
+                <div class="profile-header-section glass-panel">
+                    <!-- Avatar -->
+                    <div class="profile-avatar-wrapper">
                         <div class="profile-avatar-container">
-                            <div class="vibe-aura ${userVibe.type}" id="profile-vibe-aura"></div>
                             <img src="${user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.id}" 
                                  class="profile-avatar-large" 
                                  alt="${user.name}"
                                  id="profile-avatar">
                         </div>
+                    </div>
+                    
+                    <!-- Identity Section -->
+                    <div class="profile-identity">
+                        <div class="profile-name-row">
+                            <h1 class="profile-name">${user.name || user.username || 'VibeUser'}</h1>
+                            ${user.role === 'admin' ? '<span class="profile-badge-admin">Admin</span>' : ''}
+                            ${user.verified ? '<span class="profile-badge-verified">✓</span>' : ''}
+                        </div>
+                        <p class="profile-handle">@${user.username || 'user'}</p>
+                        <p class="profile-bio">${user.bio || 'New Mind on VibeHub'}</p>
                         
-                        <div class="profile-info">
-                            <div class="profile-name-row">
-                                <h1>${user.name || user.username || 'VibeUser'}</h1>
-                                ${user.role === 'admin' ? '<span class="mind-state admin-badge">Admin</span>' : ''}
-                                ${user.verified ? '<span class="mind-state verified-badge">✓ Verified</span>' : ''}
+                        <!-- Top 2 Vibe Titles -->
+                        ${topVibes.length > 0 ? `
+                            <div class="profile-vibe-titles">
+                                ${topVibes.map((vibe, index) => `
+                                    <span class="vibe-title ${vibe.vibe_type}" style="--vibe-index: ${index}">
+                                        ${this.getVibeEmoji(vibe.vibe_type)} ${this.getVibeLabel(vibe.vibe_type)}
+                                    </span>
+                                `).join('')}
                             </div>
-                            <p class="text-dim">@${user.username || 'user'}</p>
-                            <p class="bio">${user.bio || 'New Mind on VibeHub'}</p>
-                            
-                            <!-- Vibe Summary Strip -->
-                            <div class="vibe-summary-strip">
-                                <div class="vibe-indicator">
-                                    <span class="vibe-label">Vibe:</span>
-                                    <span class="vibe-type ${userVibe.type}">${userVibe.emoji} ${userVibe.label}</span>
-                                </div>
-                                <div class="vibe-gradient-bar ${userVibe.type}"></div>
-                                <div class="vibe-descriptor">"${userVibe.descriptor}"</div>
+                        ` : ''}
+                        
+                        <!-- Badges -->
+                        ${badges.length > 0 ? `
+                            <div class="profile-badges">
+                                ${badges.map(badge => `
+                                    <span class="profile-badge ${badge.class}" title="${badge.description}">
+                                        ${badge.icon} ${badge.label}
+                                    </span>
+                                `).join('')}
                             </div>
-                            
-                            ${badges.length > 0 ? `
-                                <div class="profile-badges">
-                                    ${badges.map(badge => `
-                                        <span class="profile-badge ${badge.class}" title="${badge.description}">
-                                            ${badge.icon} ${badge.label}
-                                        </span>
-                                    `).join('')}
-                                </div>
-                            ` : ''}
-                            
-                            <!-- Enhanced Stats Row -->
-                            <div class="profile-stats-row">
-                                <div class="stat-item">
-                                    <span class="stat-value" id="post-count">${stats.posts || 0}</span>
-                                    <span class="stat-label">Posts</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value" id="friend-count">${stats.connections || 0}</span>
-                                    <span class="stat-label">Connections</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value">${stats.vibeHits || 0}</span>
-                                    <span class="stat-label">Vibe Hits</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value vibe-score">${vibeScore}</span>
-                                    <span class="stat-label">Vibe Score</span>
-                                </div>
+                        ` : ''}
+                        
+                        <!-- Stats Row (NO friend count) -->
+                        <div class="profile-stats-row">
+                            <div class="stat-item">
+                                <span class="stat-value" id="post-count">${stats.posts || 0}</span>
+                                <span class="stat-label">Posts</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-value">${stats.vibeHits || 0}</span>
+                                <span class="stat-label">Vibe Hits</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-value vibe-likes-count">${vibeLikesCount}</span>
+                                <span class="stat-label">Vibe Likes</span>
                             </div>
                         </div>
-                        
-                        <div class="profile-actions">
-                            ${isOwnProfile ? `
-                                <button class="btn-primary" onclick="window.App.showEditProfileModal()">Edit Profile</button>
-                                <button class="btn-secondary"
-                                    onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
-                                    Logout
-                                </button>
-                            ` : `
-                                <button class="btn-primary like-vibe-btn" onclick="window.App.sendVibeSignal('${user.id}')">
-                                    <span class="heart-icon">🤍</span> I Like Your Vibe
-                                </button>
-                                <button class="btn-secondary" onclick="window.App.startMessage('${user.id}')">Message</button>
-                                <button class="btn-secondary" onclick="window.App.sendFriendRequest('${user.id}')">Add Friend</button>
-                            `}
-                        </div>
+                    </div>
+                    
+                    <!-- Action Buttons -->
+                    <div class="profile-actions">
+                        ${isOwnProfile ? `
+                            <button class="btn-primary profile-action-btn" onclick="window.App.showEditProfileModal()">
+                                <span class="action-icon">✏️</span> Edit Profile
+                            </button>
+                            <button class="btn-secondary profile-action-btn" onclick="window.App.navigate('settings')">
+                                <span class="action-icon">⚙️</span> Settings
+                            </button>
+                        ` : `
+                            ${this.getFriendButtonHTML(user.id, friendshipStatus)}
+                            <button class="btn-secondary profile-action-btn" onclick="window.App.startMessage('${user.id}')">
+                                <span class="action-icon">💬</span> Message
+                            </button>
+                            <button class="btn-vibe-like ${hasLikedVibe ? 'liked' : ''}" onclick="window.App.toggleVibeLike('${user.id}')" id="vibe-like-btn-${user.id}">
+                                <span class="vibe-heart">${hasLikedVibe ? '❤️' : '🤍'}</span>
+                                <span class="vibe-like-text">${hasLikedVibe ? 'Liked' : "I Like Your Vibe"}</span>
+                            </button>
+                        `}
+                    </div>
+                </div>
+                
+                <!-- Top 8 Friends Section -->
+                <div class="profile-top-eight glass-panel">
+                    <div class="top-eight-header">
+                        <h3>Top Eight</h3>
+                        ${isOwnProfile ? '<button class="top-eight-edit-btn" onclick="window.App.toggleTopEightEdit()">✏️ Edit</button>' : ''}
+                    </div>
+                    <div class="top-eight-container ${isOwnProfile ? 'editable' : ''}" id="top-eight-container">
+                        ${topEightSlots}
                     </div>
                 </div>
                 
                 ${user.music_url ? `
-                    <div class="profile-music-player glass-panel" style="margin: 20px 0; padding: 15px; display: flex; align-items: center; gap: 15px;">
-                        <button class="btn-primary music-play-btn" onclick="window.App.toggleProfileMusic(this)">
-                            <span class="play-icon">▶</span>
-                        </button>
-                        <div style="flex:1">
-                            <p style="margin:0;font-size:0.9rem">🎵 Profile Vibe Track</p>
-                            <audio id="profile-music" src="${user.music_url}" loop></audio>
-                        </div>
-                    </div>
-                ` : ''}
-                
-                <!-- Mutual Friends Section (for other profiles) -->
-                ${!isOwnProfile ? `
-                    <div class="profile-mutuals glass-panel" id="mutual-friends-section">
-                        <div class="mutuals-header">
-                            <h3>Mutual Connections</h3>
-                            <span class="mutuals-count" id="mutuals-count">Loading...</span>
-                        </div>
-                        <div class="mutuals-list" id="mutuals-list">
-                            <div class="loader-view"><div class="spinner"></div></div>
-                        </div>
-                    </div>
-                    <script>
-                        // Load mutual friends after render
-                        setTimeout(() => window.App.loadMutualFriends('${user.id}'), 100);
-                    </script>
-                ` : ''}
-                
-                <!-- Swipeable Top 8 -->
-                ${topEightData.length > 0 ? `
-                    <div class="profile-top-eight glass-panel">
-                        <div class="top-eight-header">
-                            <h3>Top Eight</h3>
-                            <span class="top-eight-count">${topEightData.length}/8</span>
-                        </div>
-                        <div class="top-eight-scroll-container">
-                            ${topEightData.map(friend => `
-                                <div class="top-eight-card" 
-                                     data-user-id="${friend.id}"
-                                     onclick="window.App.showQuickPreview('${friend.id}')">
-                                    <div class="top-eight-avatar-ring ${friend.glowIntensity}">
-                                        <img src="${friend.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + friend.id}" 
-                                             class="top-eight-avatar" 
-                                             alt="${friend.name}">
-                                    </div>
-                                    <span class="top-eight-name">${friend.name || friend.username}</span>
+                    <div class="profile-music-player glass-panel">
+                        <div class="music-player-content">
+                            <button class="music-play-btn" id="music-play-btn" onclick="window.App.toggleProfileMusicEnhanced()">
+                                <span class="play-icon">▶</span>
+                            </button>
+                            <div class="music-info">
+                                <p class="music-label">🎵 Profile Vibe Track</p>
+                                <div class="music-progress-container">
+                                    <div class="music-progress-bar" id="music-progress-bar"></div>
                                 </div>
-                            `).join('')}
-                            ${isOwnProfile && topEightData.length < 8 ? `
-                                <div class="top-eight-card add-slot" onclick="window.App.showAddToTopEight()">
-                                    <div class="top-eight-avatar-ring empty">
-                                        <span class="add-icon">+</span>
-                                    </div>
-                                    <span class="top-eight-name">Add</span>
-                                </div>
-                            ` : ''}
+                            </div>
                         </div>
+                        <div class="music-visualizer" id="music-visualizer">
+                            ${Array(12).fill(0).map(() => '<div class="music-bar" style="height: 5px"></div>').join('')}
+                        </div>
+                        <audio id="profile-music-audio" src="${user.music_url}" preload="metadata"></audio>
                     </div>
                 ` : ''}
                 
                 <!-- Profile Tabs -->
                 <div class="profile-tabs-container">
                     <div class="profile-tabs" id="profile-tabs">
-                        <button class="profile-tab active" data-tab="posts" onclick="window.App.switchProfileTab('posts')">
+                        <button class="profile-tab active" data-tab="vibes" onclick="window.App.switchProfileTab('vibes', '${user.id}')">
                             <span class="tab-icon">📝</span>
-                            <span class="tab-label">Posts</span>
+                            <span class="tab-label">Vibes</span>
                         </button>
-                        <button class="profile-tab" data-tab="replies" onclick="window.App.switchProfileTab('replies')">
-                            <span class="tab-icon">💬</span>
-                            <span class="tab-label">Replies</span>
-                        </button>
-                        <button class="profile-tab" data-tab="media" onclick="window.App.switchProfileTab('media')">
+                        <button class="profile-tab" data-tab="media" onclick="window.App.switchProfileTab('media', '${user.id}')">
                             <span class="tab-icon">🖼️</span>
                             <span class="tab-label">Media</span>
                         </button>
-                        <button class="profile-tab" data-tab="liked" onclick="window.App.switchProfileTab('liked')">
+                        <button class="profile-tab" data-tab="reactions" onclick="window.App.switchProfileTab('reactions', '${user.id}')">
                             <span class="tab-icon">❤️</span>
-                            <span class="tab-label">Liked</span>
+                            <span class="tab-label">Reactions</span>
+                        </button>
+                        <button class="profile-tab" data-tab="about" onclick="window.App.switchProfileTab('about', '${user.id}')">
+                            <span class="tab-icon">ℹ️</span>
+                            <span class="tab-label">About</span>
                         </button>
                     </div>
                     
                     <!-- Tab Content Container -->
                     <div class="profile-tab-content" id="profile-tab-content">
-                        ${await this.renderProfileTabContent('posts', user.id, pinnedPost)}
+                        ${await this.renderProfileTabContent('vibes', user.id, pinnedPost)}
                     </div>
                 </div>
             </div>`;
@@ -2968,25 +2955,530 @@ class VibeApp {
             return 0;
         }
     }
+
+    // ============================================
+    // PROFILE ENHANCED METHODS
+    // ============================================
+
+    async getUserTopVibes(userId) {
+        try {
+            const vibes = await this.services.profile.getUserTopVibes(userId);
+            return vibes || [];
+        } catch (err) {
+            console.error('Error getting user top vibes:', err);
+            return [];
+        }
+    }
+
+    getVibeEmoji(vibeType) {
+        const emojis = {
+            like: '👍',
+            dislike: '👎',
+            gross: '🤢',
+            heat: '🔥',
+            cold: '🥶',
+            wild: '🦁',
+            mindblown: '🤯',
+            respect: '🙏',
+            relate: '💯',
+            cap: '🧢',
+            laugh: '😂',
+            admire: '✨'
+        };
+        return emojis[vibeType] || '💫';
+    }
+
+    getVibeLabel(vibeType) {
+        const labels = {
+            like: 'Chill',
+            dislike: 'Critical',
+            gross: 'Gross',
+            heat: 'Hot',
+            cold: 'Cold',
+            wild: 'Wild',
+            mindblown: 'Mind Blown',
+            respect: 'Respected',
+            relate: 'Relatable',
+            cap: 'Cap',
+            laugh: 'Funny',
+            admire: 'Admired'
+        };
+        return labels[vibeType] || vibeType;
+    }
+
+    getFriendButtonHTML(userId, status) {
+        switch(status) {
+            case 'friends':
+                return `
+                    <button class="btn-friends profile-action-btn" onclick="window.App.showFriendOptions('${userId}')">
+                        <span class="action-icon">🤝</span> Friends ✓
+                    </button>
+                `;
+            case 'pending_sent':
+                return `
+                    <button class="btn-pending profile-action-btn" disabled>
+                        <span class="action-icon">⏳</span> Pending...
+                    </button>
+                `;
+            case 'pending_received':
+                return `
+                    <div class="friend-request-actions">
+                        <button class="btn-accept profile-action-btn" onclick="window.App.acceptFriendRequestFromProfile('${userId}')">
+                            <span class="action-icon">✓</span> Accept
+                        </button>
+                        <button class="btn-decline profile-action-btn" onclick="window.App.rejectFriendRequestFromProfile('${userId}')">
+                            <span class="action-icon">✕</span> Decline
+                        </button>
+                    </div>
+                `;
+            default:
+                return `
+                    <button class="btn-add-friend profile-action-btn" onclick="window.App.sendFriendRequest('${userId}')">
+                        <span class="action-icon">+</span> Add Friend
+                    </button>
+                `;
+        }
+    }
+
+    buildTopEightSlots(topEightData, isOwnProfile) {
+        const slots = [];
+        
+        // Add existing friends
+        for (let i = 0; i < 8; i++) {
+            const friend = topEightData[i];
+            if (friend) {
+                slots.push(`
+                    <div class="top-eight-slot ${isOwnProfile ? 'draggable' : ''}" 
+                         data-friend-id="${friend.id}" 
+                         data-index="${i}"
+                         ${isOwnProfile ? 'draggable="true"' : ''}>
+                        <div class="top-eight-avatar-ring ${friend.glowIntensity}">
+                            <img src="${friend.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + friend.id}" 
+                                 class="top-eight-avatar" 
+                                 alt="${friend.name}"
+                                 onclick="window.App.navigate('profile', '${friend.id}')">
+                        </div>
+                        <span class="top-eight-name">${friend.name || friend.username}</span>
+                        ${isOwnProfile ? `<button class="top-eight-remove" onclick="window.App.removeFromTopEight('${friend.id}')">×</button>` : ''}
+                    </div>
+                `);
+            } else if (isOwnProfile) {
+                // Empty slot for owner
+                slots.push(`
+                    <div class="top-eight-slot empty" data-index="${i}" onclick="window.App.showAddToTopEight()">
+                        <div class="top-eight-avatar-ring empty-ring">
+                            <span class="add-icon">+</span>
+                        </div>
+                        <span class="top-eight-name">Add</span>
+                    </div>
+                `);
+            } else {
+                // Empty slot for visitor (show placeholder)
+                slots.push(`
+                    <div class="top-eight-slot empty-visitor" data-index="${i}">
+                        <div class="top-eight-avatar-ring empty-ring">
+                            <span class="empty-dot"></span>
+                        </div>
+                        <span class="top-eight-name">-</span>
+                    </div>
+                `);
+            }
+        }
+        
+        return slots.join('');
+    }
+
+    async toggleVibeLike(userId) {
+        const btn = document.getElementById(`vibe-like-btn-${userId}`);
+        if (!btn) return;
+        
+        try {
+            const hasLiked = btn.classList.contains('liked');
+            
+            if (hasLiked) {
+                await this.services.profile.removeVibeLike(State.user.id, userId);
+                btn.classList.remove('liked');
+                btn.innerHTML = '<span class="vibe-heart">🤍</span><span class="vibe-like-text">I Like Your Vibe</span>';
+            } else {
+                await this.services.profile.addVibeLike(State.user.id, userId);
+                btn.classList.add('liked');
+                btn.innerHTML = '<span class="vibe-heart">❤️</span><span class="vibe-like-text">Liked</span>';
+                
+                // Heart animation
+                this.animateHeart(btn);
+            }
+            
+            // Update count
+            const newCount = await this.services.profile.getVibeLikesCount(userId);
+            const countEl = document.querySelector('.vibe-likes-count');
+            if (countEl) countEl.textContent = newCount;
+            
+        } catch (err) {
+            console.error('Error toggling vibe like:', err);
+            this.showToast('Could not update vibe like');
+        }
+    }
+
+    animateHeart(btn) {
+        btn.style.transform = 'scale(1.2)';
+        setTimeout(() => {
+            btn.style.transform = 'scale(1)';
+        }, 200);
+    }
+
+    async toggleProfileMusicEnhanced() {
+        const audio = document.getElementById('profile-music-audio');
+        const playBtn = document.getElementById('music-play-btn');
+        const visualizer = document.getElementById('music-visualizer');
+        const player = document.querySelector('.profile-music-player');
+        
+        if (!audio || !playBtn) return;
+        
+        if (audio.paused) {
+            audio.play();
+            playBtn.innerHTML = '<span class="play-icon">⏸</span>';
+            player.classList.add('playing');
+            this.startMusicVisualizer(visualizer, player);
+        } else {
+            audio.pause();
+            playBtn.innerHTML = '<span class="play-icon">▶</span>';
+            player.classList.remove('playing');
+            this.stopMusicVisualizer();
+        }
+    }
+
+    startMusicVisualizer(visualizer, player) {
+        if (!visualizer) return;
+        
+        const bars = visualizer.querySelectorAll('.music-bar');
+        
+        this.visualizerInterval = setInterval(() => {
+            bars.forEach((bar, index) => {
+                // Simulate audio visualization with random heights
+                const height = Math.random() * 30 + 5;
+                bar.style.height = `${height}px`;
+                
+                // Color based on "tempo" (simulated by height)
+                if (height > 20) {
+                    // Fast tempo = orange
+                    bar.style.background = 'var(--primary-orange)';
+                    player.style.boxShadow = '0 0 30px rgba(255, 157, 0, 0.5)';
+                } else {
+                    // Slow tempo = purple
+                    bar.style.background = 'var(--primary-purple)';
+                    player.style.boxShadow = '0 0 30px rgba(157, 80, 187, 0.5)';
+                }
+            });
+        }, 100);
+        
+        // Update progress bar
+        this.updateMusicProgress();
+    }
+
+    stopMusicVisualizer() {
+        if (this.visualizerInterval) {
+            clearInterval(this.visualizerInterval);
+            this.visualizerInterval = null;
+        }
+        
+        // Reset visualizer bars
+        const visualizer = document.getElementById('music-visualizer');
+        if (visualizer) {
+            const bars = visualizer.querySelectorAll('.music-bar');
+            bars.forEach(bar => {
+                bar.style.height = '5px';
+                bar.style.background = 'var(--text-muted)';
+            });
+        }
+        
+        const player = document.querySelector('.profile-music-player');
+        if (player) {
+            player.style.boxShadow = 'none';
+        }
+    }
+
+    updateMusicProgress() {
+        const audio = document.getElementById('profile-music-audio');
+        const progressBar = document.getElementById('music-progress-bar');
+        
+        if (!audio || !progressBar) return;
+        
+        this.progressInterval = setInterval(() => {
+            if (audio.paused) {
+                clearInterval(this.progressInterval);
+                return;
+            }
+            
+            const progress = (audio.currentTime / audio.duration) * 100;
+            progressBar.style.width = `${progress}%`;
+        }, 1000);
+    }
+
+    async toggleTopEightEdit() {
+        const container = document.getElementById('top-eight-container');
+        if (!container) return;
+        
+        container.classList.toggle('editing');
+        
+        if (container.classList.contains('editing')) {
+            this.initDragAndDrop();
+            this.showToast('Drag to reorder your Top 8');
+        } else {
+            this.destroyDragAndDrop();
+        }
+    }
+
+    initDragAndDrop() {
+        const container = document.getElementById('top-eight-container');
+        if (!container) return;
+        
+        const slots = container.querySelectorAll('.top-eight-slot.draggable');
+        
+        slots.forEach(slot => {
+            slot.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('text/plain', slot.dataset.friendId);
+                slot.classList.add('dragging');
+            });
+            
+            slot.addEventListener('dragend', () => {
+                slot.classList.remove('dragging');
+            });
+            
+            slot.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                const afterElement = this.getDragAfterElement(container, e.clientY);
+                const draggable = document.querySelector('.dragging');
+                if (afterElement == null) {
+                    container.appendChild(draggable);
+                } else {
+                    container.insertBefore(draggable, afterElement);
+                }
+            });
+        });
+    }
+
+    getDragAfterElement(container, y) {
+        const draggableElements = [...container.querySelectorAll('.top-eight-slot.draggable:not(.dragging)')];
+        
+        return draggableElements.reduce((closest, child) => {
+            const box = child.getBoundingClientRect();
+            const offset = y - box.top - box.height / 2;
+            if (offset < 0 && offset > closest.offset) {
+                return { offset: offset, element: child };
+            } else {
+                return closest;
+            }
+        }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    destroyDragAndDrop() {
+        // Save new order
+        this.saveTopEightOrder();
+    }
+
+    async saveTopEightOrder() {
+        const container = document.getElementById('top-eight-container');
+        if (!container) return;
+        
+        const slots = container.querySelectorAll('.top-eight-slot');
+        const newOrder = [];
+        
+        slots.forEach(slot => {
+            if (slot.dataset.friendId) {
+                newOrder.push(slot.dataset.friendId);
+            }
+        });
+        
+        try {
+            await this.services.friends.updateTopEight(State.user.id, newOrder);
+            this.showToast('Top 8 updated!');
+        } catch (err) {
+            console.error('Error saving Top 8 order:', err);
+            this.showToast('Could not save changes');
+        }
+    }
+
+    async removeFromTopEight(friendId) {
+        if (!confirm('Remove this friend from your Top 8?')) return;
+        
+        try {
+            const currentTopEight = State.user.top_eight || [];
+            const newTopEight = currentTopEight.filter(id => id !== friendId);
+            
+            await this.services.friends.updateTopEight(State.user.id, newTopEight);
+            
+            // Update local state
+            State.user.top_eight = newTopEight;
+            
+            // Refresh profile
+            this.renderView('profile');
+            this.showToast('Friend removed from Top 8');
+        } catch (err) {
+            console.error('Error removing from Top 8:', err);
+            this.showToast('Could not remove friend');
+        }
+    }
+
+    showAddToTopEight() {
+        this.showToast('Add to Top 8 feature coming soon');
+    }
+
+    async acceptFriendRequestFromProfile(userId) {
+        try {
+            await this.services.friends.acceptFriendRequest(State.user.id, userId);
+            this.showToast('Friend request accepted! 🤝');
+            this.renderView('profile');
+        } catch (err) {
+            console.error('Error accepting friend request:', err);
+            this.showToast('Could not accept request');
+        }
+    }
+
+    async rejectFriendRequestFromProfile(userId) {
+        try {
+            await this.services.friends.rejectFriendRequest(State.user.id, userId);
+            this.showToast('Friend request declined');
+            this.renderView('profile');
+        } catch (err) {
+            console.error('Error rejecting friend request:', err);
+            this.showToast('Could not decline request');
+        }
+    }
+
+    showFriendOptions(userId) {
+        if (confirm('Remove this friend?')) {
+            this.services.friends.unfriend(State.user.id, userId)
+                .then(() => {
+                    this.showToast('Friend removed');
+                    this.renderView('profile');
+                })
+                .catch(err => {
+                    console.error('Error removing friend:', err);
+                    this.showToast('Could not remove friend');
+                });
+        }
+    }
     
     async renderProfileTabContent(tab, userId, pinnedPost = null) {
         try {
             switch(tab) {
-                case 'posts':
-                    return await this.renderPostsTab(userId, pinnedPost);
-                case 'replies':
-                    return await this.renderRepliesTab(userId);
+                case 'vibes':
+                    return await this.renderVibesTab(userId, pinnedPost);
                 case 'media':
                     return await this.renderMediaTab(userId);
-                case 'liked':
-                    return await this.renderLikedTab(userId);
+                case 'reactions':
+                    return await this.renderReactionsTab(userId);
+                case 'about':
+                    return await this.renderAboutTab(userId);
                 default:
-                    return await this.renderPostsTab(userId, pinnedPost);
+                    return await this.renderVibesTab(userId, pinnedPost);
             }
         } catch (err) {
             console.error('Error rendering tab:', err);
             return '<div class="empty-state"><p>Could not load content.</p></div>';
         }
+    }
+
+    async renderVibesTab(userId, pinnedPost) {
+        // Vibes tab = user's posts
+        const posts = await this.services.data.getUserPosts(userId, 50);
+        
+        let html = '<div class="profile-posts-feed">';
+        
+        // Show pinned post first
+        if (pinnedPost) {
+            html += `
+                <div class="pinned-post-container">
+                    <div class="pinned-label">📌 Pinned</div>
+                    ${Components.post(pinnedPost)}
+                </div>
+            `;
+        }
+        
+        // Filter out pinned post from regular list
+        const regularPosts = posts.filter(p => !pinnedPost || p.id !== pinnedPost.id);
+        
+        if (regularPosts.length === 0) {
+            html += '<div class="empty-state"><p>No vibes posted yet.</p></div>';
+        } else {
+            html += regularPosts.map(p => Components.post(p)).join('');
+        }
+        
+        html += '</div>';
+        return html;
+    }
+
+    async renderReactionsTab(userId) {
+        // Reactions tab = posts user reacted to
+        const reactedPosts = await this.services.profile.getUserReactedPosts(userId, 50);
+        
+        if (!reactedPosts || reactedPosts.length === 0) {
+            return '<div class="empty-state"><p>No reactions yet. Go explore and vibe with some posts!</p></div>';
+        }
+        
+        return `
+            <div class="profile-reactions-feed">
+                ${reactedPosts.map(post => `
+                    <div class="reacted-post-card glass-panel" onclick="window.App.viewPost('${post.id}')">
+                        <div class="reacted-post-header">
+                            <img src="${post.user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + post.user.id}" 
+                                 class="reacted-author-avatar">
+                            <div class="reacted-author-info">
+                                <strong>${post.user.name || post.user.username}</strong>
+                                <span class="text-dim">@${post.user.username}</span>
+                            </div>
+                            <span class="user-reaction-badge">${this.getVibeEmoji(post.userReaction)}</span>
+                        </div>
+                        <div class="reacted-post-content">
+                            ${post.media_url ? `<img src="${post.media_url}" class="reacted-post-media">` : ''}
+                            <p>${post.content?.substring(0, 200)}${post.content?.length > 200 ? '...' : ''}</p>
+                        </div>
+                        <div class="reacted-post-footer">
+                            <span class="reacted-time">${this.formatMessageTime(post.reactedAt)}</span>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    async renderAboutTab(userId) {
+        const user = await this.services.data.getUserById(userId);
+        
+        if (!user) {
+            return '<div class="empty-state"><p>Could not load profile info.</p></div>';
+        }
+        
+        return `
+            <div class="profile-about-section">
+                <div class="about-card glass-panel">
+                    <h3>About</h3>
+                    <p class="about-bio">${user.bio || 'No bio yet.'}</p>
+                </div>
+                
+                <div class="about-card glass-panel">
+                    <h3>Info</h3>
+                    <div class="about-info-grid">
+                        <div class="about-info-item">
+                            <span class="info-label">Joined</span>
+                            <span class="info-value">${new Date(user.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span>
+                        </div>
+                        ${user.location ? `
+                            <div class="about-info-item">
+                                <span class="info-label">Location</span>
+                                <span class="info-value">${user.location}</span>
+                            </div>
+                        ` : ''}
+                        ${user.website ? `
+                            <div class="about-info-item">
+                                <span class="info-label">Website</span>
+                                <a href="${user.website}" target="_blank" class="info-value link">${user.website}</a>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            </div>
+        `;
     }
     
     async renderPostsTab(userId, pinnedPost) {
@@ -3187,63 +3679,65 @@ class VibeApp {
         const badges = [];
         const stats = user.reaction_stats || {};
         
-        // Heat Master: 100+ heat reactions
-        if (stats.heat >= 100) {
+        // ALL BADGES REQUIRE 500+ TO UNLOCK
+        
+        // Heat Master: 500+ heat reactions
+        if (stats.heat >= 500) {
             badges.push({
                 icon: '🔥',
                 label: 'Heat Master',
                 class: 'heat-badge',
-                description: 'Received 100+ Heat reactions'
+                description: 'Received 500+ Heat reactions'
             });
         }
         
-        // Wild Child: 50+ wild reactions
-        if (stats.wild >= 50) {
+        // Wild Child: 500+ wild reactions
+        if (stats.wild >= 500) {
             badges.push({
                 icon: '🦁',
                 label: 'Wild Child',
                 class: 'wild-badge',
-                description: 'Received 50+ Wild reactions'
+                description: 'Received 500+ Wild reactions'
             });
         }
         
-        // Respected: 25+ respect reactions
-        if (stats.respect >= 25) {
+        // Respected: 500+ respect reactions
+        if (stats.respect >= 500) {
             badges.push({
                 icon: '🙏',
                 label: 'Respected',
                 class: 'respect-badge',
-                description: 'Received 25+ Respect reactions'
+                description: 'Received 500+ Respect reactions'
             });
         }
         
-        // Mind Blown: 50+ mindblown reactions
-        if (stats.mindblown >= 50) {
+        // Mind Blown: 500+ mindblown reactions
+        if (stats.mindblown >= 500) {
             badges.push({
                 icon: '🤯',
                 label: 'Mind Blown',
                 class: 'mindblown-badge',
-                description: 'Received 50+ Mind Blown reactions'
+                description: 'Received 500+ Mind Blown reactions'
             });
         }
         
-        // Vibe Creator: 50+ posts
-        if (user.posts_count >= 50) {
+        // Vibe Creator: 500+ posts
+        if (user.posts_count >= 500) {
             badges.push({
                 icon: '✨',
                 label: 'Vibe Creator',
                 class: 'creator-badge',
-                description: 'Posted 50+ vibes'
+                description: 'Posted 500+ vibes'
             });
         }
         
-        // Social Butterfly: 100+ friends
-        if (user.friends_count >= 100) {
+        // Social Butterfly: 500+ friends
+        if (user.friends_count >= 500) {
             badges.push({
                 icon: '🦋',
                 label: 'Social Butterfly',
                 class: 'social-badge',
-                description: 'Connected with 100+ minds'
+                description: 'Connected with 500+ minds'
             });
         }
         

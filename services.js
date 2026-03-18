@@ -3022,3 +3022,172 @@ export class DebateService {
         }
     }
 }
+
+// --- PROFILE ENHANCED SERVICE ---
+export class ProfileService {
+    constructor() {}
+
+    // ============================================
+    // VIBE LIKES (I Like Your Vibe)
+    // ============================================
+
+    async addVibeLike(userId, likedUserId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('user_vibe_likes')
+                .insert({ user_id: userId, liked_user_id: likedUserId })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error adding vibe like:', error);
+            throw error;
+        }
+    }
+
+    async removeVibeLike(userId, likedUserId) {
+        try {
+            const { error } = await supabaseClient
+                .from('user_vibe_likes')
+                .delete()
+                .eq('user_id', userId)
+                .eq('liked_user_id', likedUserId);
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error removing vibe like:', error);
+            throw error;
+        }
+    }
+
+    async hasVibeLiked(userId, likedUserId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('user_vibe_likes')
+                .select('id')
+                .eq('user_id', userId)
+                .eq('liked_user_id', likedUserId)
+                .single();
+
+            if (error && error.code !== 'PGRST116') throw error;
+            return !!data;
+        } catch (error) {
+            console.error('Error checking vibe like:', error);
+            return false;
+        }
+    }
+
+    async getVibeLikesCount(userId) {
+        try {
+            const { count, error } = await supabaseClient
+                .from('user_vibe_likes')
+                .select('*', { count: 'exact', head: true })
+                .eq('liked_user_id', userId);
+
+            if (error) throw error;
+            return count || 0;
+        } catch (error) {
+            console.error('Error getting vibe likes count:', error);
+            return 0;
+        }
+    }
+
+    // ============================================
+    // TOP 2 VIBES (Reaction Titles)
+    // ============================================
+
+    async getUserTopVibes(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .rpc('get_user_top_vibes', { user_uuid: userId });
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting user top vibes:', error);
+            return [];
+        }
+    }
+
+    // ============================================
+    // FRIENDSHIP STATUS
+    // ============================================
+
+    async getFriendshipStatus(userId, otherUserId) {
+        try {
+            // Check if already friends
+            const { data: friendData, error: friendError } = await supabaseClient
+                .from('friends')
+                .select('status, user_id, friend_id')
+                .or(`and(user_id.eq.${userId},friend_id.eq.${otherUserId}),and(user_id.eq.${otherUserId},friend_id.eq.${userId})`)
+                .single();
+
+            if (friendError && friendError.code !== 'PGRST116') throw friendError;
+
+            if (friendData) {
+                if (friendData.status === 'accepted') {
+                    return 'friends';
+                } else if (friendData.status === 'pending') {
+                    // Check who sent the request
+                    if (friendData.user_id === userId) {
+                        return 'pending_sent';
+                    } else {
+                        return 'pending_received';
+                    }
+                }
+            }
+
+            return 'not_friends';
+        } catch (error) {
+            console.error('Error getting friendship status:', error);
+            return 'not_friends';
+        }
+    }
+
+    // ============================================
+    // POSTS USER REACTED TO
+    // ============================================
+
+    async getUserReactedPosts(userId, limit = 50) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('post_reactions')
+                .select(`
+                    *,
+                    post:post_id(
+                        *,
+                        user:user_id(id, username, name, avatar_url),
+                        reactions:post_reactions(reaction_type, user_id)
+                    )
+                `)
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+
+            // Extract unique posts
+            const posts = [];
+            const seen = new Set();
+            
+            (data || []).forEach(reaction => {
+                if (reaction.post && !seen.has(reaction.post.id)) {
+                    seen.add(reaction.post.id);
+                    posts.push({
+                        ...reaction.post,
+                        userReaction: reaction.reaction_type,
+                        reactedAt: reaction.created_at
+                    });
+                }
+            });
+
+            return posts;
+        } catch (error) {
+            console.error('Error getting user reacted posts:', error);
+            return [];
+        }
+    }
+}
