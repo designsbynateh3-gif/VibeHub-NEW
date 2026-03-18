@@ -1202,43 +1202,209 @@ class VibeApp {
     }
 
     getMessagesHTML(conversations = []) {
+        const hasConversations = conversations.length > 0;
+        
         return `
-            <div class="view-header animate-fade">
-                <h1 class="view-title">Messages</h1>
-                <p class="text-dim">Direct neural transmissions.</p>
+            <div class="view-header animate-fade" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px">
+                <div>
+                    <h1 class="view-title">Messages</h1>
+                    <p class="text-dim">Direct neural transmissions.</p>
+                </div>
+                <button class="btn-primary new-message-btn" onclick="window.App.showNewMessageDialog()">
+                    <span>+</span> New Message
+                </button>
             </div>
             <div class="messages-layout">
                 <div class="conversations-list glass-panel">
-                    <h3>Chats</h3>
-                    ${conversations.length > 0 
-                        ? conversations.map(c => {
-                            const other = c.participants[0] || {};
-                            return `
-                                <div class="conversation-item" data-id="${c.id}" onclick="window.App.openConversation('${c.id}')">
-                                    <img src="${other.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + other.id}" 
-                                         class="conversation-avatar">
-                                    <div class="conversation-info">
-                                        <strong>${other.name || other.username || 'User'}</strong>
-                                        <p class="text-dim">${c.lastMessage?.content || 'No messages yet'}</p>
+                    <div class="conversations-header">
+                        <h3>Chats</h3>
+                        <span class="conversation-count">${conversations.length}</span>
+                    </div>
+                    <div class="conversations-scroll">
+                        ${hasConversations 
+                            ? conversations.map(c => {
+                                const other = c.participants[0] || {};
+                                const isOnline = this.onlineUsers?.has(other.id);
+                                const isGroup = c.participants.length > 1;
+                                const displayName = isGroup ? (c.title || 'Group Chat') : (other.name || other.username || 'User');
+                                const avatarUrl = isGroup 
+                                    ? 'https://api.dicebear.com/7.x/identicon/svg?seed=' + c.id
+                                    : (other.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + other.id);
+                                
+                                return `
+                                    <div class="conversation-item ${c.unreadCount > 0 ? 'unread' : ''}" 
+                                         data-id="${c.id}" 
+                                         onclick="window.App.openConversation('${c.id}')">
+                                        <div class="conversation-avatar-container">
+                                            <img src="${avatarUrl}" class="conversation-avatar">
+                                            ${!isGroup && isOnline ? '<span class="online-indicator"></span>' : ''}
+                                        </div>
+                                        <div class="conversation-info">
+                                            <div class="conversation-name-row">
+                                                <strong>${displayName}</strong>
+                                                ${c.unreadCount > 0 ? `<span class="unread-badge">${c.unreadCount}</span>` : ''}
+                                            </div>
+                                            <p class="conversation-preview ${!c.lastMessage?.isRead && !c.lastMessage?.isMine ? 'unread-text' : ''}">
+                                                ${c.lastMessage?.isMine ? 'You: ' : ''}
+                                                ${c.lastMessage?.mediaType === 'voice' ? '🎙️ Voice message' : (c.lastMessage?.content || 'No messages yet')}
+                                            </p>
+                                            <span class="conversation-time">${c.lastMessage ? this.formatMessageTime(c.lastMessage.createdAt) : ''}</span>
+                                        </div>
                                     </div>
-                                    ${c.unreadCount > 0 ? `<span class="unread-badge">${c.unreadCount}</span>` : ''}
+                                `;
+                            }).join('')
+                            : `
+                                <div class="empty-conversations">
+                                    <span style="font-size:3rem">💬</span>
+                                    <p class="text-dim">No conversations yet.</p>
+                                    <button class="btn-secondary" onclick="window.App.showNewMessageDialog()" style="margin-top:15px">
+                                        Start a conversation
+                                    </button>
                                 </div>
-                            `;
-                        }).join('')
-                        : '<p class="text-dim" style="padding:20px">No conversations yet.</p>'
-                    }
+                            `
+                        }
+                    </div>
                 </div>
                 <div class="conversation-view glass-panel" id="conversation-view">
                     <div class="empty-state">
-                        <span style="font-size:3rem">💬</span>
-                        <p>Select a conversation to start messaging.</p>
+                        <div class="empty-state-icon">💬</div>
+                        <h3>Your Messages</h3>
+                        <p>Select a conversation to start messaging,<br>or start a new one.</p>
+                        <button class="btn-primary" onclick="window.App.showNewMessageDialog()" style="margin-top:20px">
+                            New Message
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="new-message-modal" class="modal-overlay" style="display:none">
+                <div class="modal-content glass-panel" style="max-width:500px">
+                    <div class="modal-header">
+                        <h3>New Message</h3>
+                        <button class="modal-close" onclick="window.App.closeNewMessageDialog()">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="new-message-search">
+                            <input type="text" 
+                                   id="new-message-search" 
+                                   class="login-input" 
+                                   placeholder="Search for friends..."
+                                   oninput="window.App.searchMessageRecipients(this.value)">
+                        </div>
+                        <div id="new-message-results" class="new-message-results">
+                            <p class="text-dim" style="padding:20px;text-align:center">Type to search for friends</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="voice-record-modal" class="modal-overlay" style="display:none">
+                <div class="modal-content glass-panel voice-modal">
+                    <div class="voice-recording-container">
+                        <div class="voice-waveform" id="voice-waveform">
+                            ${Array(20).fill(0).map(() => '<div class="waveform-bar" style="height:' + (Math.random() * 40 + 10) + 'px"></div>').join('')}
+                        </div>
+                        <div class="voice-timer" id="voice-timer">00:00</div>
+                        <p class="voice-status">Recording...</p>
+                        <div class="voice-actions">
+                            <button class="voice-btn cancel" onclick="window.App.cancelVoiceRecording()">
+                                <span>✕</span>
+                            </button>
+                            <button class="voice-btn record" id="voice-record-btn" onclick="window.App.stopVoiceRecording()">
+                                <span>⏹</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>`;
     }
 
     attachMessagesEvents() {
-        // Events are attached via onclick in HTML
+        this.subscribeToPresence();
+    }
+
+    subscribeToPresence() {
+        if (this.presenceUnsubscribe) {
+            this.presenceUnsubscribe();
+        }
+        
+        this.presenceUnsubscribe = this.services.messaging.subscribeToPresence((onlineUsers) => {
+            this.onlineUsers = onlineUsers;
+            this.updateOnlineIndicators();
+        });
+    }
+
+    updateOnlineIndicators() {
+        document.querySelectorAll('.conversation-item').forEach(item => {
+            const indicator = item.querySelector('.online-indicator');
+            if (indicator) {
+                const conversationId = item.dataset.id;
+            }
+        });
+    }
+
+    showNewMessageDialog() {
+        const modal = document.getElementById('new-message-modal');
+        if (modal) {
+            modal.style.display = 'flex';
+            document.getElementById('new-message-search')?.focus();
+        }
+    }
+
+    closeNewMessageDialog() {
+        const modal = document.getElementById('new-message-modal');
+        if (modal) {
+            modal.style.display = 'none';
+        }
+    }
+
+    async searchMessageRecipients(query) {
+        const resultsContainer = document.getElementById('new-message-results');
+        
+        if (!query || query.length < 2) {
+            resultsContainer.innerHTML = '<p class="text-dim" style="padding:20px;text-align:center">Type at least 2 characters to search</p>';
+            return;
+        }
+        
+        resultsContainer.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+        
+        try {
+            const friends = await this.services.friends.getFriends(State.user.id);
+            const matches = friends.filter(f => 
+                f.name?.toLowerCase().includes(query.toLowerCase()) || 
+                f.username?.toLowerCase().includes(query.toLowerCase())
+            );
+            
+            if (matches.length === 0) {
+                resultsContainer.innerHTML = '<p class="text-dim" style="padding:20px;text-align:center">No friends found</p>';
+                return;
+            }
+            
+            resultsContainer.innerHTML = matches.map(friend => `
+                <div class="recipient-item" onclick="window.App.startConversationWith('${friend.friendId}')">
+                    <img src="${friend.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + friend.friendId}" 
+                         class="recipient-avatar">
+                    <div class="recipient-info">
+                        <strong>${friend.name || friend.username}</strong>
+                        <span class="text-dim">@${friend.username}</span>
+                    </div>
+                </div>
+            `).join('');
+        } catch (err) {
+            resultsContainer.innerHTML = '<p class="text-dim" style="padding:20px;text-align:center">Error searching</p>';
+        }
+    }
+
+    async startConversationWith(userId) {
+        this.closeNewMessageDialog();
+        
+        try {
+            const conversationId = await this.services.messaging.startConversation(State.user.id, userId);
+            this.renderView('messages');
+            setTimeout(() => this.openConversation(conversationId), 100);
+        } catch (err) {
+            this.showToast('Could not start conversation: ' + err.message);
+        }
     }
 
     async openConversation(conversationId) {
@@ -1246,6 +1412,7 @@ class VibeApp {
         if (!view) return;
 
         view.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+        this.currentConversationId = conversationId;
 
         try {
             const conversation = await this.services.messaging.getConversation(conversationId, State.user.id);
@@ -1255,38 +1422,196 @@ class VibeApp {
             }
 
             await this.services.messaging.markAsRead(conversationId, State.user.id);
-
-            const other = conversation.participants.find(p => p.id !== State.user.id) || {};
+            
+            const otherParticipants = conversation.participants.filter(p => p.id !== State.user.id);
+            const isGroup = otherParticipants.length > 1 || conversation.participants.length > 2;
+            const displayName = isGroup 
+                ? (conversation.title || 'Group (' + conversation.participants.length + ')')
+                : (otherParticipants[0]?.name || otherParticipants[0]?.username || 'User');
+            
+            const isOnline = !isGroup && this.onlineUsers?.has(otherParticipants[0]?.id);
             
             view.innerHTML = `
                 <div class="conversation-header">
-                    <img src="${other.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + other.id}" 
-                         class="conversation-avatar-small">
-                    <strong>${other.name || other.username || 'User'}</strong>
-                </div>
-                <div class="messages-scroll" id="messages-scroll">
-                    ${conversation.messages.map(m => `
-                        <div class="message ${m.isMine ? 'message-sent' : 'message-received'}">
-                            ${!m.isMine ? `<img src="${m.senderAvatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.senderId}" class="message-avatar">` : ''}
-                            <div class="message-bubble">
-                                <p>${m.content}</p>
-                                <span class="message-time">${this.formatMessageTime(m.createdAt)}</span>
-                            </div>
+                    <div class="conversation-header-info">
+                        <img src="${isGroup 
+                            ? 'https://api.dicebear.com/7.x/identicon/svg?seed=' + conversationId
+                            : (otherParticipants[0]?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + otherParticipants[0]?.id)}" 
+                             class="conversation-avatar-small">
+                        <div class="conversation-header-text">
+                            <strong>${displayName}</strong>
+                            ${!isGroup ? '<span class="online-status ' + (isOnline ? 'online' : 'offline') + '">' + (isOnline ? '● Online' : 'Offline') + '</span>' : ''}
                         </div>
-                    `).join('')}
+                    </div>
+                    <button class="conversation-menu-btn" onclick="window.App.showConversationMenu('${conversationId}')">
+                        ⋮
+                    </button>
                 </div>
+                
+                <div class="messages-scroll" id="messages-scroll">
+                    ${conversation.messages.length === 0 
+                        ? '<div class="messages-empty"><p>No messages yet. Say hello! 👋</p></div>'
+                        : conversation.messages.map((m, index) => {
+                            const showAvatar = !m.isMine && (index === 0 || conversation.messages[index - 1].senderId !== m.senderId);
+                            const reactions = m.reactions || [];
+                            
+                            return `
+                                <div class="message ${m.isMine ? 'message-sent' : 'message-received'}" data-id="${m.id}">
+                                    ${!m.isMine && showAvatar 
+                                        ? '<img src="' + (m.senderAvatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.senderId) + '" class="message-avatar">' 
+                                        : '<div class="message-avatar-placeholder"></div>'
+                                    }
+                                    <div class="message-content">
+                                        ${m.replyTo ? `
+                                            <div class="message-reply">
+                                                <span class="reply-line"></span>
+                                                <span class="reply-text">${m.replyToContent || 'Replying to message'}</span>
+                                            </div>
+                                        ` : ''}
+                                        <div class="message-bubble" onclick="window.App.showMessageActions('${m.id}', '${m.isMine}')">
+                                            ${m.mediaType === 'voice' 
+                                                ? '<div class="voice-message" onclick="event.stopPropagation();window.App.playVoiceMessage(' + "'" + m.id + "', '" + m.mediaUrl + "')" + '">' +
+                                                    '<button class="voice-play-btn" id="play-btn-' + m.id + '">▶</button>' +
+                                                    '<div class="voice-waveform-mini">' +
+                                                        Array(15).fill(0).map(() => '<div class="waveform-mini-bar" style="height:' + (Math.random() * 20 + 5) + 'px"></div>').join('') +
+                                                    '</div>' +
+                                                    '<span class="voice-duration">' + (m.duration || '0:00') + '</span>' +
+                                                  '</div>'
+                                                : '<p>' + this.escapeHtml(m.content) + '</p>'
+                                            }
+                                            <div class="message-meta">
+                                                <span class="message-time">${this.formatMessageTime(m.createdAt)}</span>
+                                                ${m.isMine ? `
+                                                    <span class="read-status ${m.readBy?.length > 1 ? 'read' : 'sent'}">
+                                                        ${m.readBy?.length > 1 ? '✓✓' : '✓'}
+                                                    </span>
+                                                ` : ''}
+                                                ${m.isEdited ? '<span class="edited-tag">edited</span>' : ''}
+                                            </div>
+                                        </div>
+                                        ${reactions.length > 0 ? `
+                                            <div class="message-reactions">
+                                                ${reactions.map(r => '<span class="reaction-badge" title="' + (r.user?.name || 'Someone') + '">' + r.reaction_type + '</span>').join('')}
+                                            </div>
+                                        ` : ''}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')
+                    }
+                    <div id="typing-indicator" class="typing-indicator" style="display:none">
+                        <div class="typing-dots">
+                            <span></span><span></span><span></span>
+                        </div>
+                        <span class="typing-text">typing...</span>
+                    </div>
+                </div>
+                
                 <div class="message-input-area">
-                    <input type="text" id="message-input" placeholder="Type a message..." 
-                           onkeydown="if(event.key==='Enter')window.App.sendMessage('${conversationId}')">
-                    <button class="btn-primary" onclick="window.App.sendMessage('${conversationId}')">Send</button>
+                    <button class="message-attach-btn" onclick="window.App.showAttachMenu()">
+                        <span>+</span>
+                    </button>
+                    <div class="message-input-container">
+                        <input type="text" 
+                               id="message-input" 
+                               placeholder="Type a message..." 
+                               onkeydown="window.App.handleMessageKeydown(event, '${conversationId}')"
+                               oninput="window.App.handleTyping('${conversationId}')">
+                        <button class="voice-record-btn" onclick="window.App.startVoiceRecording('${conversationId}')">
+                            🎙️
+                        </button>
+                    </div>
+                    <button class="message-send-btn" onclick="window.App.sendMessage('${conversationId}')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
                 </div>
             `;
 
-            // Scroll to bottom
             const scrollEl = document.getElementById('messages-scroll');
             if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+            
+            this.subscribeToConversation(conversationId);
+            
         } catch (err) {
+            console.error('Error opening conversation:', err);
             view.innerHTML = '<div class="empty-state"><p>Could not load conversation.</p></div>';
+        }
+    }
+
+    subscribeToConversation(conversationId) {
+        if (this.messageSubscription) {
+            this.messageSubscription();
+        }
+        if (this.typingSubscription) {
+            this.typingSubscription();
+        }
+        
+        this.messageSubscription = this.services.messaging.subscribeToMessages(conversationId, (newMessage) => {
+            if (newMessage.sender_id !== State.user.id) {
+                this.appendMessage(newMessage);
+            }
+        });
+        
+        this.typingSubscription = this.services.messaging.subscribeToTyping(conversationId, (typingData) => {
+            this.showTypingIndicator(typingData);
+        });
+    }
+
+    appendMessage(message) {
+        const scrollEl = document.getElementById('messages-scroll');
+        if (!scrollEl) return;
+        
+        const typingIndicator = document.getElementById('typing-indicator');
+        if (typingIndicator) typingIndicator.style.display = 'none';
+        
+        const messageHTML = `
+            <div class="message message-received" data-id="${message.id}">
+                <img src="${message.sender?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + message.sender_id}" class="message-avatar">
+                <div class="message-content">
+                    <div class="message-bubble">
+                        <p>${this.escapeHtml(message.content)}</p>
+                        <div class="message-meta">
+                            <span class="message-time">${this.formatMessageTime(message.created_at)}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        scrollEl.insertAdjacentHTML('beforeend', messageHTML);
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+    }
+
+    showTypingIndicator(typingData) {
+        const indicator = document.getElementById('typing-indicator');
+        if (!indicator) return;
+        
+        if (typingData.is_typing && typingData.user_id !== State.user.id) {
+            indicator.style.display = 'flex';
+            const scrollEl = document.getElementById('messages-scroll');
+            if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+        } else {
+            indicator.style.display = 'none';
+        }
+    }
+
+    handleTyping(conversationId) {
+        if (this.typingTimeout) clearTimeout(this.typingTimeout);
+        
+        this.services.messaging.sendTypingStatus(conversationId, true);
+        
+        this.typingTimeout = setTimeout(() => {
+            this.services.messaging.sendTypingStatus(conversationId, false);
+        }, 3000);
+    }
+
+    handleMessageKeydown(event, conversationId) {
+        if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            this.sendMessage(conversationId);
         }
     }
 
@@ -1299,10 +1624,189 @@ class VibeApp {
         try {
             await this.services.messaging.sendMessage(conversationId, State.user.id, content);
             input.value = '';
-            await this.openConversation(conversationId);
+            
+            const scrollEl = document.getElementById('messages-scroll');
+            if (scrollEl) {
+                const tempMessage = {
+                    id: 'temp-' + Date.now(),
+                    content: content,
+                    created_at: new Date().toISOString(),
+                    isMine: true,
+                    sender_id: State.user.id
+                };
+                
+                const messageHTML = `
+                    <div class="message message-sent" data-id="${tempMessage.id}">
+                        <div class="message-avatar-placeholder"></div>
+                        <div class="message-content">
+                            <div class="message-bubble">
+                                <p>${this.escapeHtml(content)}</p>
+                                <div class="message-meta">
+                                    <span class="message-time">${this.formatMessageTime(tempMessage.created_at)}</span>
+                                    <span class="read-status sent">✓</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                scrollEl.insertAdjacentHTML('beforeend', messageHTML);
+                scrollEl.scrollTop = scrollEl.scrollHeight;
+            }
+            
+            this.services.messaging.sendTypingStatus(conversationId, false);
+            if (this.typingTimeout) clearTimeout(this.typingTimeout);
+            
         } catch (err) {
             this.showToast('Could not send message: ' + err.message);
         }
+    }
+
+    startVoiceRecording(conversationId) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            this.showToast('Voice recording not supported in your browser');
+            return;
+        }
+        
+        this.voiceConversationId = conversationId;
+        this.voiceRecording = true;
+        this.voiceStartTime = Date.now();
+        
+        const modal = document.getElementById('voice-record-modal');
+        if (modal) modal.style.display = 'flex';
+        
+        navigator.mediaDevices.getUserMedia({ audio: true })
+            .then(stream => {
+                this.voiceStream = stream;
+                this.voiceRecorder = new MediaRecorder(stream);
+                this.voiceChunks = [];
+                
+                this.voiceRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) this.voiceChunks.push(e.data);
+                };
+                
+                this.voiceRecorder.start();
+                this.startVoiceTimer();
+                this.animateVoiceWaveform();
+            })
+            .catch(err => {
+                console.error('Error accessing microphone:', err);
+                this.showToast('Could not access microphone');
+                this.cancelVoiceRecording();
+            });
+    }
+
+    startVoiceTimer() {
+        const timerEl = document.getElementById('voice-timer');
+        this.voiceTimerInterval = setInterval(() => {
+            const elapsed = Math.floor((Date.now() - this.voiceStartTime) / 1000);
+            const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+            const secs = (elapsed % 60).toString().padStart(2, '0');
+            if (timerEl) timerEl.textContent = mins + ':' + secs;
+        }, 1000);
+    }
+
+    animateVoiceWaveform() {
+        const bars = document.querySelectorAll('#voice-waveform .waveform-bar');
+        this.waveformInterval = setInterval(() => {
+            bars.forEach(bar => {
+                bar.style.height = Math.random() * 50 + 10 + 'px';
+            });
+        }, 100);
+    }
+
+    stopVoiceRecording() {
+        if (!this.voiceRecorder || this.voiceRecorder.state === 'inactive') return;
+        
+        this.voiceRecorder.stop();
+        this.voiceStream.getTracks().forEach(track => track.stop());
+        
+        clearInterval(this.voiceTimerInterval);
+        clearInterval(this.waveformInterval);
+        
+        const duration = Math.floor((Date.now() - this.voiceStartTime) / 1000);
+        
+        this.voiceRecorder.onstop = async () => {
+            const audioBlob = new Blob(this.voiceChunks, { type: 'audio/webm' });
+            
+            try {
+                await this.services.messaging.sendVoiceMessage(this.voiceConversationId, audioBlob, duration);
+                this.showToast('Voice message sent');
+                this.openConversation(this.voiceConversationId);
+            } catch (err) {
+                this.showToast('Could not send voice message');
+            }
+            
+            this.closeVoiceModal();
+        };
+    }
+
+    cancelVoiceRecording() {
+        if (this.voiceRecorder && this.voiceRecorder.state !== 'inactive') {
+            this.voiceRecorder.stop();
+            this.voiceStream.getTracks().forEach(track => track.stop());
+        }
+        
+        clearInterval(this.voiceTimerInterval);
+        clearInterval(this.waveformInterval);
+        
+        this.closeVoiceModal();
+    }
+
+    closeVoiceModal() {
+        const modal = document.getElementById('voice-record-modal');
+        if (modal) modal.style.display = 'none';
+        
+        this.voiceRecording = false;
+        this.voiceChunks = [];
+    }
+
+    playVoiceMessage(messageId, audioUrl) {
+        const btn = document.getElementById('play-btn-' + messageId);
+        if (!btn) return;
+        
+        if (this.currentAudio && this.currentAudio.src === audioUrl) {
+            if (this.currentAudio.paused) {
+                this.currentAudio.play();
+                btn.textContent = '⏸';
+            } else {
+                this.currentAudio.pause();
+                btn.textContent = '▶';
+            }
+            return;
+        }
+        
+        if (this.currentAudio) {
+            this.currentAudio.pause();
+            document.querySelectorAll('.voice-play-btn').forEach(b => b.textContent = '▶');
+        }
+        
+        this.currentAudio = new Audio(audioUrl);
+        this.currentAudio.play();
+        btn.textContent = '⏸';
+        
+        this.currentAudio.onended = () => {
+            btn.textContent = '▶';
+            this.currentAudio = null;
+        };
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    showAttachMenu() {
+        this.showToast('Media attachments coming soon');
+    }
+
+    showMessageActions(messageId, isMine) {
+        console.log('Message actions:', messageId, isMine);
+    }
+
+    showConversationMenu(conversationId) {
+        console.log('Conversation menu:', conversationId);
     }
 
     formatMessageTime(dateStr) {
@@ -1351,6 +1855,50 @@ class VibeApp {
                         <input type="text" id="settings-music" class="login-input" value="${user?.music_url || ''}" placeholder="https://..." style="margin:5px 0">
                     </div>
                     <button class="btn-primary" id="save-settings-btn">Save Changes</button>
+                </div>
+
+                <div class="settings-section glass-panel" style="margin-top:15px">
+                    <h3>Privacy & Messaging</h3>
+                    <div class="settings-row">
+                        <label>Who can message you?</label>
+                        <select id="settings-messaging" class="login-input" style="margin:5px 0">
+                            <option value="everyone">Everyone</option>
+                            <option value="friends_only">Friends Only</option>
+                            <option value="nobody">Nobody</option>
+                        </select>
+                        <p class="settings-hint">Control who can send you direct messages</p>
+                    </div>
+                    <div class="settings-row">
+                        <label>Who can send friend requests?</label>
+                        <select id="settings-friend-requests" class="login-input" style="margin:5px 0">
+                            <option value="everyone">Everyone</option>
+                            <option value="friends_of_friends">Friends of Friends</option>
+                            <option value="nobody">Nobody</option>
+                        </select>
+                        <p class="settings-hint">Control who can add you as a friend</p>
+                    </div>
+                    <div class="settings-row">
+                        <label class="settings-checkbox-label">
+                            <input type="checkbox" id="settings-online-status" checked>
+                            <span>Show online status</span>
+                        </label>
+                        <p class="settings-hint">Let others see when you're online</p>
+                    </div>
+                    <div class="settings-row">
+                        <label class="settings-checkbox-label">
+                            <input type="checkbox" id="settings-read-receipts" checked>
+                            <span>Show read receipts</span>
+                        </label>
+                        <p class="settings-hint">Let others know when you've read their messages</p>
+                    </div>
+                    <div class="settings-row">
+                        <label class="settings-checkbox-label">
+                            <input type="checkbox" id="settings-last-seen" checked>
+                            <span>Show last seen</span>
+                        </label>
+                        <p class="settings-hint">Display when you were last active</p>
+                    </div>
+                    <button class="btn-primary" id="save-privacy-btn" style="margin-top:10px">Save Privacy Settings</button>
                 </div>
 
                 <div class="settings-section glass-panel" style="margin-top:15px">
@@ -1446,24 +1994,91 @@ class VibeApp {
     getFriendsHTML(data) {
         const { friends, requests, sent } = data;
         return `
-            <div class="view-header animate-fade">
-                <h1 class="view-title">Connections</h1>
-                <p class="text-dim">Your neural network.</p>
+            <div class="view-header animate-fade" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px">
+                <div>
+                    <h1 class="view-title">Connections</h1>
+                    <p class="text-dim">Your neural network.</p>
+                </div>
+                <div class="friends-stats">
+                    <span class="stat-pill">${friends.length} Friends</span>
+                    ${requests.length > 0 ? `<span class="stat-pill requests">${requests.length} Pending</span>` : ''}
+                </div>
             </div>
             <div class="friends-container">
                 <div class="friends-header">
                     <button class="friends-tab active" data-tab="friends">Friends (${friends.length})</button>
                     <button class="friends-tab" data-tab="requests">Requests (${requests.length})</button>
+                    <button class="friends-tab" data-tab="suggestions">People You May Know</button>
                     <button class="friends-tab" data-tab="search">Find Friends</button>
                 </div>
                 
                 <div id="friends-content">
                     ${friends.length > 0 
-                        ? friends.map(f => Components.friendCard(f)).join('')
+                        ? this.getEnhancedFriendsList(friends)
                         : '<div class="empty-state"><span style="font-size:2rem">🤝</span><p>No connections yet.</p></div>'
                     }
                 </div>
             </div>`;
+    }
+
+    getEnhancedFriendsList(friends) {
+        const onlineFriends = friends.filter(f => this.onlineUsers?.has(f.friendId));
+        const offlineFriends = friends.filter(f => !this.onlineUsers?.has(f.friendId));
+        
+        return `
+            ${onlineFriends.length > 0 ? `
+                <div class="friends-section">
+                    <h4 class="friends-section-title">
+                        <span class="online-dot"></span>
+                        Online (${onlineFriends.length})
+                    </h4>
+                    <div class="friends-grid">
+                        ${onlineFriends.map(f => this.getEnhancedFriendCard(f, true)).join('')}
+                    </div>
+                </div>
+            ` : ''}
+            ${offlineFriends.length > 0 ? `
+                <div class="friends-section">
+                    <h4 class="friends-section-title">Offline (${offlineFriends.length})</h4>
+                    <div class="friends-grid">
+                        ${offlineFriends.map(f => this.getEnhancedFriendCard(f, false)).join('')}
+                    </div>
+                </div>
+            ` : ''}
+        `;
+    }
+
+    getEnhancedFriendCard(friend, isOnline) {
+        return `
+            <div class="friend-card glass-panel" data-id="${friend.friendId}">
+                <div class="friend-avatar-container">
+                    <img src="${friend.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + friend.friendId}" 
+                         class="friend-avatar" 
+                         alt="${friend.name || friend.username}"
+                         onclick="window.App.navigate('profile', '${friend.friendId}')">
+                    ${isOnline ? '<span class="online-indicator large"></span>' : ''}
+                </div>
+                <div class="friend-info">
+                    <strong class="friend-name" onclick="window.App.navigate('profile', '${friend.friendId}')">
+                        ${friend.name || friend.username}
+                    </strong>
+                    <span class="friend-username">@${friend.username}</span>
+                    ${friend.vibeType ? `<span class="friend-vibe vibe-${friend.vibeType}">${friend.vibeType}</span>` : ''}
+                </div>
+                <div class="friend-actions">
+                    <button class="friend-action-btn message" 
+                            onclick="window.App.startMessage('${friend.friendId}')"
+                            title="Send Message">
+                        💬
+                    </button>
+                    <button class="friend-action-btn more" 
+                            onclick="window.App.showFriendMenu('${friend.friendId}')"
+                            title="More Options">
+                        ⋮
+                    </button>
+                </div>
+            </div>
+        `;
     }
 
     attachFriendsEvents() {
@@ -1515,13 +2130,16 @@ class VibeApp {
         if (tab === 'friends') {
             const friends = await this.services.friends.getFriends(State.user.id);
             content.innerHTML = friends.length > 0 
-                ? friends.map(f => Components.friendCard(f)).join('')
+                ? this.getEnhancedFriendsList(friends)
                 : '<div class="empty-state"><span style="font-size:2rem">🤝</span><p>No connections yet.</p></div>';
         } else if (tab === 'requests') {
             const requests = await this.services.friends.getPendingRequests(State.user.id);
             content.innerHTML = requests.length > 0
-                ? requests.map(r => Components.friendCard(r, true)).join('')
+                ? `<div class="requests-grid">${requests.map(r => this.getRequestCard(r)).join('')}</div>`
                 : '<div class="empty-state"><span style="font-size:2rem">📬</span><p>No pending requests.</p></div>';
+        } else if (tab === 'suggestions') {
+            content.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+            this.loadPeopleYouMayKnow();
         } else if (tab === 'search') {
             content.innerHTML = `
                 <div class="search-bar-large glass-panel" style="margin-bottom:20px">
@@ -1529,17 +2147,131 @@ class VibeApp {
                     <button class="btn-primary" id="friend-search-btn" style="margin-top:10px;width:100%">🔍 Search</button>
                 </div>
                 <div id="friend-search-results">
-                    <div class="section-title" style="margin-bottom:15px">People You May Know</div>
-                    <div id="suggested-users-list">
-                        <div class="loader-view"><div class="spinner"></div></div>
-                    </div>
+                    <p class="text-dim" style="text-align:center;padding:20px">Search for users by username</p>
                 </div>
             `;
             document.getElementById('friend-search-btn')?.addEventListener('click', () => this.searchFriends());
             document.getElementById('friend-search-input')?.addEventListener('keydown', e => {
                 if (e.key === 'Enter') this.searchFriends();
             });
-            this.loadSuggestedUsers();
+        }
+    }
+
+    getRequestCard(request) {
+        return `
+            <div class="request-card glass-panel">
+                <div class="request-info">
+                    <img src="${request.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + request.requestId}" 
+                         class="request-avatar">
+                    <div class="request-details">
+                        <strong>${request.name || request.username}</strong>
+                        <span class="text-dim">@${request.username}</span>
+                        <span class="request-time">${this.formatMessageTime(request.requestedAt)}</span>
+                    </div>
+                </div>
+                <div class="request-actions">
+                    <button class="btn-primary" onclick="window.App.acceptFriendRequest('${request.requestId}')">
+                        Accept
+                    </button>
+                    <button class="btn-secondary" onclick="window.App.rejectFriendRequest('${request.requestId}')">
+                        Decline
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    async loadPeopleYouMayKnow() {
+        const content = document.getElementById('friends-content');
+        if (!content) return;
+
+        try {
+            const suggestions = await this.services.friends.getFriendSuggestions(State.user.id, 10);
+            
+            if (suggestions.length === 0) {
+                content.innerHTML = `
+                    <div class="empty-state">
+                        <span style="font-size:3rem">🌟</span>
+                        <p>No suggestions yet.</p>
+                        <span class="text-dim">Connect with more friends to get suggestions!</span>
+                    </div>
+                `;
+                return;
+            }
+
+            content.innerHTML = `
+                <div class="suggestions-header">
+                    <p class="text-dim">Based on mutual connections</p>
+                </div>
+                <div class="suggestions-grid">
+                    ${suggestions.map(s => this.getSuggestionCard(s)).join('')}
+                </div>
+            `;
+        } catch (err) {
+            console.error('Error loading suggestions:', err);
+            content.innerHTML = '<div class="empty-state"><p>Could not load suggestions.</p></div>';
+        }
+    }
+
+    getSuggestionCard(suggestion) {
+        return `
+            <div class="suggestion-card glass-panel">
+                <div class="suggestion-mutuals">
+                    <span class="mutual-count">${suggestion.mutual_count} mutual friend${suggestion.mutual_count !== 1 ? 's' : ''}</span>
+                </div>
+                <img src="${suggestion.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + suggestion.id}" 
+                     class="suggestion-avatar"
+                     onclick="window.App.navigate('profile', '${suggestion.id}')">
+                <div class="suggestion-info">
+                    <strong onclick="window.App.navigate('profile', '${suggestion.id}')">${suggestion.name || suggestion.username}</strong>
+                    <span class="text-dim">@${suggestion.username}</span>
+                    ${suggestion.vibe_type ? `<span class="suggestion-vibe vibe-${suggestion.vibe_type}">${suggestion.vibe_type}</span>` : ''}
+                </div>
+                <button class="btn-primary suggestion-add-btn" onclick="window.App.addFriend('${suggestion.id}')">
+                    + Add Friend
+                </button>
+            </div>
+        `;
+    }
+
+    async acceptFriendRequest(userId) {
+        try {
+            await this.services.friends.acceptFriendRequest(State.user.id, userId);
+            this.showToast('Friend request accepted! 🤝');
+            this.renderView('friends');
+        } catch (err) {
+            this.showToast('Could not accept request: ' + err.message);
+        }
+    }
+
+    async rejectFriendRequest(userId) {
+        try {
+            await this.services.friends.rejectFriendRequest(State.user.id, userId);
+            this.showToast('Friend request declined');
+            this.renderView('friends');
+        } catch (err) {
+            this.showToast('Could not decline request: ' + err.message);
+        }
+    }
+
+    async addFriend(userId) {
+        try {
+            await this.services.friends.sendFriendRequest(State.user.id, userId);
+            this.showToast('Friend request sent! 📤');
+        } catch (err) {
+            this.showToast(err.message);
+        }
+    }
+
+    showFriendMenu(friendId) {
+        // Show friend options (remove, block, etc)
+        if (confirm('Remove this friend?')) {
+            this.services.friends.unfriend(State.user.id, friendId)
+                .then(() => {
+                    this.showToast('Friend removed');
+                    this.renderView('friends');
+                })
+                .catch(err => this.showToast('Could not remove friend: ' + err.message));
         }
     }
 
@@ -2022,6 +2754,23 @@ class VibeApp {
                             <audio id="profile-music" src="${user.music_url}" loop></audio>
                         </div>
                     </div>
+                ` : ''}
+                
+                <!-- Mutual Friends Section (for other profiles) -->
+                ${!isOwnProfile ? `
+                    <div class="profile-mutuals glass-panel" id="mutual-friends-section">
+                        <div class="mutuals-header">
+                            <h3>Mutual Connections</h3>
+                            <span class="mutuals-count" id="mutuals-count">Loading...</span>
+                        </div>
+                        <div class="mutuals-list" id="mutuals-list">
+                            <div class="loader-view"><div class="spinner"></div></div>
+                        </div>
+                    </div>
+                    <script>
+                        // Load mutual friends after render
+                        setTimeout(() => window.App.loadMutualFriends('${user.id}'), 100);
+                    </script>
                 ` : ''}
                 
                 <!-- Swipeable Top 8 -->
@@ -2881,10 +3630,113 @@ class VibeApp {
         }
     }
 
+    async loadMutualFriends(userId) {
+        const container = document.getElementById('mutuals-list');
+        const countEl = document.getElementById('mutuals-count');
+        
+        if (!container || !State.user) return;
+        
+        try {
+            const mutuals = await this.services.friends.getMutualFriends(State.user.id, userId);
+            
+            if (countEl) {
+                countEl.textContent = mutuals.length + ' mutual' + (mutuals.length !== 1 ? 's' : '');
+            }
+            
+            if (mutuals.length === 0) {
+                container.innerHTML = '<p class="text-dim" style="padding:20px;text-align:center">No mutual connections yet</p>';
+                return;
+            }
+            
+            container.innerHTML = `
+                <div class="mutuals-avatars">
+                    ${mutuals.slice(0, 5).map(m => `
+                        <img src="${m.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.id}" 
+                             class="mutual-avatar" 
+                             alt="${m.name || m.username}"
+                             onclick="window.App.navigate('profile', '${m.id}')"
+                             title="${m.name || m.username}">
+                    `).join('')}
+                    ${mutuals.length > 5 ? `
+                        <div class="mutual-avatar more" onclick="window.App.showAllMutuals('${userId}')">
+                            +${mutuals.length - 5}
+                        </div>
+                    ` : ''}
+                </div>
+                <p class="mutuals-names">
+                    ${mutuals.slice(0, 3).map(m => m.name || m.username).join(', ')}
+                    ${mutuals.length > 3 ? ` and ${mutuals.length - 3} others` : ''}
+                </p>
+            `;
+        } catch (err) {
+            console.error('Error loading mutual friends:', err);
+            container.innerHTML = '<p class="text-dim" style="padding:20px;text-align:center">Could not load mutual connections</p>';
+        }
+    }
+
+    showAllMutuals(userId) {
+        // Show modal with all mutual friends
+        this.showToast('All mutual friends view coming soon');
+    }
+
     attachSettingsEvents() {
         const saveBtn = document.getElementById('save-settings-btn');
         if (saveBtn) {
             saveBtn.addEventListener('click', () => this.handleSaveSettings());
+        }
+        
+        // Attach privacy settings events
+        const savePrivacyBtn = document.getElementById('save-privacy-btn');
+        if (savePrivacyBtn) {
+            savePrivacyBtn.addEventListener('click', () => this.savePrivacySettings());
+        }
+        
+        // Load current privacy settings
+        this.loadPrivacySettings();
+    }
+
+    async loadPrivacySettings() {
+        try {
+            const settings = await this.services.privacy?.getSettings(State.user.id);
+            if (settings) {
+                const messagingSelect = document.getElementById('settings-messaging');
+                const friendRequestsSelect = document.getElementById('settings-friend-requests');
+                const onlineStatusCheckbox = document.getElementById('settings-online-status');
+                const readReceiptsCheckbox = document.getElementById('settings-read-receipts');
+                const lastSeenCheckbox = document.getElementById('settings-last-seen');
+                
+                if (messagingSelect) messagingSelect.value = settings.who_can_message || 'everyone';
+                if (friendRequestsSelect) friendRequestsSelect.value = settings.who_can_friend_request || 'everyone';
+                if (onlineStatusCheckbox) onlineStatusCheckbox.checked = settings.show_online_status !== false;
+                if (readReceiptsCheckbox) readReceiptsCheckbox.checked = settings.show_read_receipts !== false;
+                if (lastSeenCheckbox) lastSeenCheckbox.checked = settings.show_last_seen !== false;
+            }
+        } catch (err) {
+            console.error('Error loading privacy settings:', err);
+        }
+    }
+
+    async savePrivacySettings() {
+        const messagingSelect = document.getElementById('settings-messaging');
+        const friendRequestsSelect = document.getElementById('settings-friend-requests');
+        const onlineStatusCheckbox = document.getElementById('settings-online-status');
+        const readReceiptsCheckbox = document.getElementById('settings-read-receipts');
+        const lastSeenCheckbox = document.getElementById('settings-last-seen');
+        
+        const settings = {
+            who_can_message: messagingSelect?.value || 'everyone',
+            who_can_friend_request: friendRequestsSelect?.value || 'everyone',
+            show_online_status: onlineStatusCheckbox?.checked ?? true,
+            show_read_receipts: readReceiptsCheckbox?.checked ?? true,
+            show_last_seen: lastSeenCheckbox?.checked ?? true
+        };
+        
+        try {
+            await this.services.privacy?.updateSettings(State.user.id, settings);
+            this.showToast('Privacy settings saved successfully');
+        } catch (err) {
+            console.error('Error saving privacy settings:', err);
+            this.showToast('Could not save privacy settings');
         }
     }
 

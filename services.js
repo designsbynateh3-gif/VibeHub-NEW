@@ -1580,6 +1580,312 @@ export class FriendsService {
             return 0;
         }
     }
+
+    // ============================================
+    // ENHANCED FRIENDS FEATURES
+    // ============================================
+
+    async getMutualFriends(userId, otherUserId) {
+        try {
+            // Use the database function
+            const { data, error } = await supabaseClient
+                .rpc('get_mutual_friends', {
+                    user1_id: userId,
+                    user2_id: otherUserId
+                });
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting mutual friends:', error);
+            return [];
+        }
+    }
+
+    async getMutualFriendsCount(userId, otherUserId) {
+        try {
+            const mutuals = await this.getMutualFriends(userId, otherUserId);
+            return mutuals.length;
+        } catch (error) {
+            console.error('Error getting mutual friends count:', error);
+            return 0;
+        }
+    }
+
+    async updateInteraction(userId, friendId) {
+        try {
+            // Update last interaction time and increment count
+            const { error } = await supabaseClient
+                .from('friends')
+                .update({
+                    last_interaction: new Date().toISOString(),
+                    interaction_count: supabaseClient.rpc('increment', { row_id: friendId })
+                })
+                .or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`)
+                .eq('status', 'accepted');
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error updating interaction:', error);
+            return false;
+        }
+    }
+
+    async getFriendSuggestions(userId, limit = 10) {
+        try {
+            // Get user's friends
+            const { data: myFriends, error: friendsError } = await supabaseClient
+                .from('friends')
+                .select('friend_id, user_id')
+                .eq('status', 'accepted')
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+
+            if (friendsError) throw friendsError;
+
+            const myFriendIds = myFriends?.map(f => 
+                f.user_id === userId ? f.friend_id : f.user_id
+            ) || [];
+
+            // Get friends of friends
+            const { data: friendsOfFriends, error: fofError } = await supabaseClient
+                .from('friends')
+                .select(`
+                    user_id,
+                    friend_id,
+                    user:user_id(id, username, name, avatar_url, vibe_type),
+                    friend:friend_id(id, username, name, avatar_url, vibe_type)
+                `)
+                .eq('status', 'accepted')
+                .in('user_id', myFriendIds)
+                .not('friend_id', 'in', `(${[userId, ...myFriendIds].join(',')})`)
+                .limit(limit * 2);
+
+            if (fofError) throw fofError;
+
+            // Count mutual connections
+            const suggestions = [];
+            const seen = new Set();
+
+            for (const row of friendsOfFriends || []) {
+                const suggestedId = row.friend_id;
+                if (seen.has(suggestedId)) continue;
+                seen.add(suggestedId);
+
+                // Count how many mutual friends
+                const mutualCount = friendsOfFriends.filter(
+                    r => r.friend_id === suggestedId
+                ).length;
+
+                suggestions.push({
+                    id: suggestedId,
+                    username: row.friend.username,
+                    name: row.friend.name,
+                    avatar_url: row.friend.avatar_url,
+                    vibe_type: row.friend.vibe_type,
+                    mutual_count: mutualCount,
+                    mutual_friend_ids: friendsOfFriends
+                        .filter(r => r.friend_id === suggestedId)
+                        .map(r => r.user_id)
+                });
+            }
+
+            // Sort by mutual count and return top
+            return suggestions
+                .sort((a, b) => b.mutual_count - a.mutual_count)
+                .slice(0, limit);
+        } catch (error) {
+            console.error('Error getting friend suggestions:', error);
+            return [];
+        }
+    }
+
+    async toggleFavorite(userId, friendId) {
+        try {
+            // Get current state
+            const { data: existing } = await supabaseClient
+                .from('friends')
+                .select('is_favorite')
+                .or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`)
+                .eq('status', 'accepted')
+                .single();
+
+            const newState = !existing?.is_favorite;
+
+            const { error } = await supabaseClient
+                .from('friends')
+                .update({ is_favorite: newState })
+                .or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`)
+                .eq('status', 'accepted');
+
+            if (error) throw error;
+            return { isFavorite: newState };
+        } catch (error) {
+            console.error('Error toggling favorite:', error);
+            throw error;
+        }
+    }
+
+    async getFavoriteFriends(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('friends')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url, vibe_type),
+                    friend:friend_id(id, username, name, avatar_url, vibe_type)
+                `)
+                .eq('status', 'accepted')
+                .eq('is_favorite', true)
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+
+            if (error) throw error;
+
+            return (data || []).map(f => {
+                const isUser = f.user_id === userId;
+                const friend = isUser ? f.friend : f.user;
+                return {
+                    id: friend.id,
+                    username: friend.username,
+                    name: friend.name,
+                    avatarUrl: friend.avatar_url,
+                    vibeType: friend.vibe_type,
+                    since: f.created_at,
+                    lastInteraction: f.last_interaction,
+                    isFavorite: true
+                };
+            });
+        } catch (error) {
+            console.error('Error getting favorite friends:', error);
+            return [];
+        }
+    }
+
+    async getRecentlyActiveFriends(userId, hours = 24) {
+        try {
+            const since = new Date();
+            since.setHours(since.getHours() - hours);
+
+            const { data, error } = await supabaseClient
+                .from('friends')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url),
+                    friend:friend_id(id, username, name, avatar_url)
+                `)
+                .eq('status', 'accepted')
+                .gte('last_interaction', since.toISOString())
+                .or(`user_id.eq.${userId},friend_id.eq.${userId}`)
+                .order('last_interaction', { ascending: false });
+
+            if (error) throw error;
+
+            return (data || []).map(f => {
+                const isUser = f.user_id === userId;
+                const friend = isUser ? f.friend : f.user;
+                return {
+                    id: friend.id,
+                    username: friend.username,
+                    name: friend.name,
+                    avatarUrl: friend.avatar_url,
+                    lastInteraction: f.last_interaction
+                };
+            });
+        } catch (error) {
+            console.error('Error getting recently active friends:', error);
+            return [];
+        }
+    }
+}
+
+// --- PRIVACY SETTINGS SERVICE ---
+export class PrivacyService {
+    constructor() {}
+
+    async getSettings(userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('user_privacy_settings')
+                .select('*')
+                .eq('user_id', userId)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error getting privacy settings:', error);
+            return null;
+        }
+    }
+
+    async updateSettings(userId, settings) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('user_privacy_settings')
+                .upsert({
+                    user_id: userId,
+                    ...settings,
+                    updated_at: new Date().toISOString()
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error updating privacy settings:', error);
+            throw error;
+        }
+    }
+
+    async canUserMessage(senderId, recipientId) {
+        try {
+            // Use the database function
+            const { data, error } = await supabaseClient
+                .rpc('can_user_message', {
+                    sender_id: senderId,
+                    recipient_id: recipientId
+                });
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error checking messaging permission:', error);
+            return false;
+        }
+    }
+
+    async canSendFriendRequest(senderId, recipientId) {
+        try {
+            const { data: settings } = await supabaseClient
+                .from('user_privacy_settings')
+                .select('who_can_friend_request')
+                .eq('user_id', recipientId)
+                .single();
+
+            const privacy = settings?.who_can_friend_request || 'everyone';
+
+            switch (privacy) {
+                case 'everyone':
+                    return true;
+                case 'friends_of_friends':
+                    // Check if they have mutual friends
+                    const { data: mutuals } = await supabaseClient
+                        .rpc('get_mutual_friends', {
+                            user1_id: senderId,
+                            user2_id: recipientId
+                        });
+                    return (mutuals?.length || 0) > 0;
+                case 'nobody':
+                    return false;
+                default:
+                    return true;
+            }
+        } catch (error) {
+            console.error('Error checking friend request permission:', error);
+            return true; // Default to allowing
+        }
+    }
 }
 
 // --- MESSAGING SERVICE ---
@@ -1831,6 +2137,468 @@ export class MessagingService {
             console.error('Error getting message count:', error);
             return 0;
         }
+    }
+
+    // ============================================
+    // ENHANCED MESSAGING FEATURES
+    // ============================================
+
+    async sendVoiceMessage(conversationId, audioBlob, duration) {
+        try {
+            // Upload voice file
+            const fileName = `voice_${Date.now()}_${Math.random().toString(36).substr(2, 9)}.webm`;
+            const filePath = `voice-messages/${conversationId}/${fileName}`;
+            
+            const { error: uploadError } = await supabaseClient.storage
+                .from('message-media')
+                .upload(filePath, audioBlob);
+
+            if (uploadError) throw uploadError;
+
+            // Get public URL
+            const { data: urlData } = supabaseClient.storage
+                .from('message-media')
+                .getPublicUrl(filePath);
+
+            // Create message
+            const { data: message, error: msgError } = await supabaseClient
+                .from('messages')
+                .insert({
+                    conversation_id: conversationId,
+                    sender_id: (await supabaseClient.auth.getUser()).data.user?.id,
+                    content: '🎙️ Voice message',
+                    media_url: urlData.publicUrl,
+                    media_type: 'voice'
+                })
+                .select()
+                .single();
+
+            if (msgError) throw msgError;
+
+            // Create voice message record
+            const { error: voiceError } = await supabaseClient
+                .from('voice_messages')
+                .insert({
+                    message_id: message.id,
+                    duration: duration,
+                    file_path: filePath
+                });
+
+            if (voiceError) throw voiceError;
+
+            return message;
+        } catch (error) {
+            console.error('Error sending voice message:', error);
+            throw error;
+        }
+    }
+
+    async getVoiceMessage(messageId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('voice_messages')
+                .select('*')
+                .eq('message_id', messageId)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error getting voice message:', error);
+            return null;
+        }
+    }
+
+    async addMessageReaction(messageId, reactionType) {
+        try {
+            const userId = (await supabaseClient.auth.getUser()).data.user?.id;
+            
+            const { data, error } = await supabaseClient
+                .from('message_reactions')
+                .insert({
+                    message_id: messageId,
+                    user_id: userId,
+                    reaction_type: reactionType
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error adding reaction:', error);
+            throw error;
+        }
+    }
+
+    async removeMessageReaction(messageId, reactionType) {
+        try {
+            const userId = (await supabaseClient.auth.getUser()).data.user?.id;
+            
+            const { error } = await supabaseClient
+                .from('message_reactions')
+                .delete()
+                .eq('message_id', messageId)
+                .eq('user_id', userId)
+                .eq('reaction_type', reactionType);
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error removing reaction:', error);
+            throw error;
+        }
+    }
+
+    async getMessageReactions(messageId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('message_reactions')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url)
+                `)
+                .eq('message_id', messageId);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting reactions:', error);
+            return [];
+        }
+    }
+
+    async editMessage(messageId, newContent) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('messages')
+                .update({
+                    content: newContent,
+                    is_edited: true,
+                    edited_at: new Date().toISOString()
+                })
+                .eq('id', messageId)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error editing message:', error);
+            throw error;
+        }
+    }
+
+    async deleteMessage(messageId) {
+        try {
+            const { error } = await supabaseClient
+                .from('messages')
+                .delete()
+                .eq('id', messageId);
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error deleting message:', error);
+            throw error;
+        }
+    }
+
+    async replyToMessage(messageId, replyContent, conversationId) {
+        try {
+            const senderId = (await supabaseClient.auth.getUser()).data.user?.id;
+            
+            const { data, error } = await supabaseClient
+                .from('messages')
+                .insert({
+                    conversation_id: conversationId,
+                    sender_id: senderId,
+                    content: replyContent,
+                    reply_to: messageId
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error sending reply:', error);
+            throw error;
+        }
+    }
+
+    async searchMessages(conversationId, query) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('messages')
+                .select(`
+                    *,
+                    sender:sender_id(id, username, name, avatar_url)
+                `)
+                .eq('conversation_id', conversationId)
+                .ilike('content', `%${query}%`)
+                .order('created_at', { ascending: false })
+                .limit(50);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error searching messages:', error);
+            return [];
+        }
+    }
+
+    // ============================================
+    // GROUP MESSAGING
+    // ============================================
+
+    async createGroupConversation(title, participantIds, description = '') {
+        try {
+            const creatorId = (await supabaseClient.auth.getUser()).data.user?.id;
+            
+            // Ensure creator is in participants
+            if (!participantIds.includes(creatorId)) {
+                participantIds.push(creatorId);
+            }
+
+            // Validate group size (3-5 people for MVP)
+            if (participantIds.length < 3 || participantIds.length > 5) {
+                throw new Error('Group must have 3-5 members');
+            }
+
+            // Create conversation
+            const { data: conversation, error: convError } = await supabaseClient
+                .from('conversations')
+                .insert({
+                    type: 'group',
+                    title,
+                    description,
+                    created_by: creatorId
+                })
+                .select()
+                .single();
+
+            if (convError) throw convError;
+
+            // Add participants
+            const participants = participantIds.map(userId => ({
+                conversation_id: conversation.id,
+                user_id: userId,
+                role: userId === creatorId ? 'admin' : 'member'
+            }));
+
+            const { error: partError } = await supabaseClient
+                .from('conversation_participants')
+                .insert(participants);
+
+            if (partError) throw partError;
+
+            return conversation;
+        } catch (error) {
+            console.error('Error creating group:', error);
+            throw error;
+        }
+    }
+
+    async addGroupMember(conversationId, userId) {
+        try {
+            // Check if already member
+            const { data: existing } = await supabaseClient
+                .from('conversation_participants')
+                .select('id')
+                .eq('conversation_id', conversationId)
+                .eq('user_id', userId)
+                .single();
+
+            if (existing) return { alreadyMember: true };
+
+            // Check group size
+            const { count } = await supabaseClient
+                .from('conversation_participants')
+                .select('id', { count: 'exact' })
+                .eq('conversation_id', conversationId);
+
+            if (count >= 5) {
+                throw new Error('Group is full (max 5 members)');
+            }
+
+            const { data, error } = await supabaseClient
+                .from('conversation_participants')
+                .insert({
+                    conversation_id: conversationId,
+                    user_id: userId,
+                    role: 'member'
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error adding member:', error);
+            throw error;
+        }
+    }
+
+    async removeGroupMember(conversationId, userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('conversation_participants')
+                .delete()
+                .eq('conversation_id', conversationId)
+                .eq('user_id', userId);
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error removing member:', error);
+            throw error;
+        }
+    }
+
+    async leaveGroup(conversationId) {
+        try {
+            const userId = (await supabaseClient.auth.getUser()).data.user?.id;
+            return await this.removeGroupMember(conversationId, userId);
+        } catch (error) {
+            console.error('Error leaving group:', error);
+            throw error;
+        }
+    }
+
+    async updateGroupTitle(conversationId, newTitle) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('conversations')
+                .update({ title: newTitle })
+                .eq('id', conversationId)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error updating group title:', error);
+            throw error;
+        }
+    }
+
+    async getGroupMembers(conversationId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('conversation_participants')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url, vibe_type)
+                `)
+                .eq('conversation_id', conversationId);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting group members:', error);
+            return [];
+        }
+    }
+
+    // ============================================
+    // TYPING INDICATORS (Real-time)
+    // ============================================
+
+    subscribeToTyping(conversationId, callback) {
+        const channel = supabaseClient
+            .channel(`typing:${conversationId}`)
+            .on('broadcast', { event: 'typing' }, (payload) => {
+                callback(payload.payload);
+            })
+            .subscribe();
+
+        return () => {
+            supabaseClient.removeChannel(channel);
+        };
+    }
+
+    async sendTypingStatus(conversationId, isTyping) {
+        try {
+            const userId = (await supabaseClient.auth.getUser()).data.user?.id;
+            
+            await supabaseClient
+                .channel(`typing:${conversationId}`)
+                .send({
+                    type: 'broadcast',
+                    event: 'typing',
+                    payload: {
+                        user_id: userId,
+                        is_typing: isTyping,
+                        timestamp: new Date().toISOString()
+                    }
+                });
+        } catch (error) {
+            console.error('Error sending typing status:', error);
+        }
+    }
+
+    // ============================================
+    // PRESENCE / ONLINE STATUS
+    // ============================================
+
+    subscribeToPresence(callback) {
+        const channel = supabaseClient
+            .channel('online-users')
+            .on('presence', { event: 'sync' }, () => {
+                const state = channel.presenceState();
+                const onlineUsers = Object.values(state).flat().map(p => p.user_id);
+                callback(new Set(onlineUsers));
+            })
+            .subscribe(async (status) => {
+                if (status === 'SUBSCRIBED') {
+                    const userId = (await supabaseClient.auth.getUser()).data.user?.id;
+                    await channel.track({ user_id: userId, online_at: new Date().toISOString() });
+                }
+            });
+
+        return () => {
+            supabaseClient.removeChannel(channel);
+        };
+    }
+
+    // ============================================
+    // REAL-TIME MESSAGE SUBSCRIPTION
+    // ============================================
+
+    subscribeToMessages(conversationId, callback) {
+        const subscription = supabaseClient
+            .channel(`messages:${conversationId}`)
+            .on('postgres_changes', {
+                event: 'INSERT',
+                schema: 'public',
+                table: 'messages',
+                filter: `conversation_id=eq.${conversationId}`
+            }, (payload) => {
+                callback(payload.new);
+            })
+            .subscribe();
+
+        return () => {
+            supabaseClient.removeChannel(subscription);
+        };
+    }
+
+    subscribeToMessageReactions(conversationId, callback) {
+        const subscription = supabaseClient
+            .channel(`reactions:${conversationId}`)
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'message_reactions'
+            }, (payload) => {
+                callback(payload);
+            })
+            .subscribe();
+
+        return () => {
+            supabaseClient.removeChannel(subscription);
+        };
     }
 }
 
