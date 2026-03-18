@@ -4139,6 +4139,11 @@ body {
     #mobile-sidebar {
         display: none !important;
     }
+    
+    /* Hide mobile nav links on desktop sidebar */
+    .mobile-nav-links {
+        display: none !important;
+    }
 }
 
 /* --- PROFILE ENHANCEMENTS --- */
