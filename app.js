@@ -4109,6 +4109,335 @@ class VibeApp {
             this.showToast('Could not post argument: ' + err.message);
         }
     }
+
+    // --- MODULAR COMPOSER ---
+    showCreatePostModal() {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        // Initialize composer
+        const composer = new Composer({
+            onSubmit: (data) => this.submitPost(data),
+            onClose: () => this.closeModal()
+        });
+
+        content.innerHTML = composer.render();
+        modal.classList.remove('hidden');
+        this.openModal();
+        
+        modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
+        composer.attachEvents();
+    }
+
+    async submitPost(data) {
+        const { text, mediaFile, mediaType } = data;
+        
+        if (!text && !mediaFile) {
+            this.showToast('Add some content to your vibe!');
+            return;
+        }
+        if (!State.user) {
+            this.showToast('Please log in first.');
+            return;
+        }
+
+        let processedMediaFile = mediaFile;
+        
+        // Validate and compress video (30 seconds max)
+        if (mediaFile && mediaFile.type.startsWith('video/')) {
+            const isValidDuration = await this.validateVideoDuration(mediaFile, 30);
+            if (!isValidDuration) {
+                this.showToast('Video must be 30 seconds or less ⏱️');
+                return;
+            }
+            
+            // Compress video if larger than 10MB
+            if (mediaFile.size > 10 * 1024 * 1024) {
+                this.showToast('Optimizing video...');
+                processedMediaFile = await this.compressVideo(mediaFile, 30, 720, 720);
+            }
+        }
+
+        try {
+            this.showToast('Broadcasting vibe...');
+            await this.services.data.addPost({
+                userId: State.user.id,
+                handle: State.user.username,
+                content: text || '',
+                mediaFile: processedMediaFile || null,
+                tags: []
+            });
+            this.showToast('Vibe broadcasted! ✨');
+            this.closeModal();
+            
+            // Refresh timeline
+            if (State.currentView === 'home') {
+                this.renderHomeFeed(State.currentHomeTab || 'vibeline');
+            }
+        } catch (err) {
+            console.error('Error posting:', err);
+            this.showToast('Could not broadcast vibe: ' + err.message);
+        }
+    }
+}
+
+// Composer Class for modular post creation
+class Composer {
+    constructor(options = {}) {
+        this.mode = 'text'; // text, image, video
+        this.mediaFile = null;
+        this.mediaPreview = null;
+        this.onSubmit = options.onSubmit || (() => {});
+        this.onClose = options.onClose || (() => {});
+    }
+
+    render() {
+        return `
+            <div class="modal-header">
+                <h2>Create a Vibe</h2>
+                <button onclick="window.App.closeModal()" style="background:none;border:none;color:var(--text-primary);font-size:1.5rem;cursor:pointer">✕</button>
+            </div>
+            <div class="composer-container">
+                <!-- Mode Switcher -->
+                <div class="composer-modes">
+                    <button class="composer-mode-btn ${this.mode === 'text' ? 'active' : ''}" data-mode="text">
+                        <span class="mode-icon">📝</span>
+                        <span class="mode-label">Text</span>
+                    </button>
+                    <button class="composer-mode-btn ${this.mode === 'image' ? 'active' : ''}" data-mode="image">
+                        <span class="mode-icon">📷</span>
+                        <span class="mode-label">Image</span>
+                    </button>
+                    <button class="composer-mode-btn ${this.mode === 'video' ? 'active' : ''}" data-mode="video">
+                        <span class="mode-icon">🎥</span>
+                        <span class="mode-label">Video</span>
+                    </button>
+                </div>
+
+                <!-- Content Area -->
+                <div class="composer-content">
+                    <div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:15px">
+                        <img src="${State.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'}"
+                            style="width:40px;height:40px;border-radius:50%;object-fit:cover" alt="You">
+                        <textarea id="composer-text" placeholder="${this.getPlaceholder()}"
+                            style="flex:1;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:var(--text-primary);border-radius:12px;padding:12px;min-height:100px;resize:none;font-family:inherit"></textarea>
+                    </div>
+
+                    <!-- Media Preview Area -->
+                    <div id="composer-media-preview" class="media-preview-area" style="display:none">
+                        ${this.renderMediaPreview()}
+                    </div>
+
+                    <!-- Media Info -->
+                    <div id="composer-media-info" class="media-info" style="display:none">
+                        <span class="media-name"></span>
+                        <button class="remove-media-btn" onclick="window.App.composer.removeMedia()">✕</button>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="composer-actions">
+                    <input type="file" id="composer-media-input" accept="${this.getAcceptTypes()}" style="display:none">
+                    <button class="btn-secondary" id="composer-attach-btn" style="display:${this.mode === 'text' ? 'none' : 'inline-block'}">
+                        📎 Attach ${this.mode === 'image' ? 'Image' : 'Video'}
+                    </button>
+                    <span id="composer-error" class="composer-error"></span>
+                    <button class="btn-primary" id="composer-submit-btn">Broadcast Vibe ✨</button>
+                </div>
+            </div>
+        `;
+    }
+
+    getPlaceholder() {
+        const placeholders = {
+            text: "What's your vibe right now?",
+            image: "Add a caption to your image...",
+            video: "Describe your video..."
+        };
+        return placeholders[this.mode] || placeholders.text;
+    }
+
+    getAcceptTypes() {
+        const types = {
+            text: '',
+            image: 'image/*',
+            video: 'video/*'
+        };
+        return types[this.mode] || '';
+    }
+
+    renderMediaPreview() {
+        if (!this.mediaFile) return '';
+        
+        if (this.mode === 'image') {
+            return `<img src="${this.mediaPreview}" style="max-width:100%;max-height:300px;border-radius:12px;object-fit:contain" alt="Preview">`;
+        } else if (this.mode === 'video') {
+            return `
+                <video 
+                    src="${this.mediaPreview}" 
+                    style="max-width:100%;max-height:300px;border-radius:12px" 
+                    controls 
+                    muted 
+                    autoplay
+                    playsinline
+                ></video>
+                <div class="video-info">
+                    <span>Duration: ${this.videoDuration || 'Unknown'}</span>
+                    <span>Size: ${this.formatFileSize(this.mediaFile.size)}</span>
+                </div>
+            `;
+        }
+        return '';
+    }
+
+    formatFileSize(bytes) {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+    }
+
+    attachEvents() {
+        // Store reference for callbacks
+        window.App.composer = this;
+
+        // Mode switcher
+        document.querySelectorAll('.composer-mode-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const mode = e.currentTarget.dataset.mode;
+                this.switchMode(mode);
+            });
+        });
+
+        // Media attachment
+        const attachBtn = document.getElementById('composer-attach-btn');
+        const fileInput = document.getElementById('composer-media-input');
+        
+        if (attachBtn && fileInput) {
+            attachBtn.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
+        }
+
+        // Submit
+        const submitBtn = document.getElementById('composer-submit-btn');
+        if (submitBtn) {
+            submitBtn.addEventListener('click', () => this.submit());
+        }
+    }
+
+    switchMode(mode) {
+        this.mode = mode;
+        this.mediaFile = null;
+        this.mediaPreview = null;
+        
+        // Re-render
+        const content = document.getElementById('modal-content');
+        if (content) {
+            content.innerHTML = this.render();
+            this.attachEvents();
+        }
+    }
+
+    async handleFileSelect(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        // Validate file type
+        if (this.mode === 'image' && !file.type.startsWith('image/')) {
+            this.showError('Please select an image file');
+            return;
+        }
+        if (this.mode === 'video' && !file.type.startsWith('video/')) {
+            this.showError('Please select a video file');
+            return;
+        }
+
+        this.mediaFile = file;
+
+        // Create preview
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            this.mediaPreview = event.target.result;
+            
+            if (this.mode === 'video') {
+                // Get video duration
+                const video = document.createElement('video');
+                video.preload = 'metadata';
+                video.onloadedmetadata = () => {
+                    this.videoDuration = Math.round(video.duration) + 's';
+                    this.updatePreview();
+                };
+                video.src = event.target.result;
+            } else {
+                this.updatePreview();
+            }
+        };
+        reader.readAsDataURL(file);
+    }
+
+    updatePreview() {
+        const previewArea = document.getElementById('composer-media-preview');
+        const mediaInfo = document.getElementById('composer-media-info');
+        
+        if (previewArea) {
+            previewArea.innerHTML = this.renderMediaPreview();
+            previewArea.style.display = 'block';
+        }
+        
+        if (mediaInfo) {
+            mediaInfo.querySelector('.media-name').textContent = this.mediaFile.name;
+            mediaInfo.style.display = 'flex';
+        }
+    }
+
+    removeMedia() {
+        this.mediaFile = null;
+        this.mediaPreview = null;
+        
+        const previewArea = document.getElementById('composer-media-preview');
+        const mediaInfo = document.getElementById('composer-media-info');
+        const fileInput = document.getElementById('composer-media-input');
+        
+        if (previewArea) previewArea.style.display = 'none';
+        if (mediaInfo) mediaInfo.style.display = 'none';
+        if (fileInput) fileInput.value = '';
+    }
+
+    showError(message) {
+        const errorEl = document.getElementById('composer-error');
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+            setTimeout(() => {
+                errorEl.style.display = 'none';
+            }, 3000);
+        }
+    }
+
+    submit() {
+        const textEl = document.getElementById('composer-text');
+        const text = textEl?.value?.trim() || '';
+
+        // Validation
+        if (!text && !this.mediaFile) {
+            this.showError('Please add some content');
+            return;
+        }
+
+        if (this.mode !== 'text' && !this.mediaFile) {
+            this.showError(`Please attach a ${this.mode}`);
+            return;
+        }
+
+        // Submit
+        this.onSubmit({
+            text,
+            mediaFile: this.mediaFile,
+            mediaType: this.mode
+        });
+    }
 }
 
 // Global App Instance
