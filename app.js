@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, ProfileService, supabaseClient } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, ProfileService, VibeRoomService, supabaseClient } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -35,7 +35,8 @@ class VibeApp {
             notifications: new NotificationsService(),
             vibeSignals: new VibeSignalsService(),
             debates: new DebateService(),
-            profile: new ProfileService()
+            profile: new ProfileService(),
+            vibeRooms: new VibeRoomService()
         };
         // Mood glow state tracking
         this.activeGlowPostId = null;
@@ -681,9 +682,16 @@ class VibeApp {
                     break;
                 }
                 case 'communities': {
-                    // FIXED: was falling to default "Vibe missing" for all users
-                    const communities = await this.services.data.getCommunities();
-                    container.innerHTML = this.getCommunitiesHTML(communities);
+                    // Load vibe rooms with sections
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    
+                    const [communities, trending, suggested] = await Promise.all([
+                        this.services.vibeRooms.getVibeRooms({ sort: 'newest', limit: 50 }),
+                        this.services.vibeRooms.getTrendingVibeRooms(6),
+                        State.user ? this.services.vibeRooms.getSuggestedVibeRooms(State.user.id, 6) : Promise.resolve([])
+                    ]);
+                    
+                    container.innerHTML = this.getCommunitiesHTML(communities, trending, suggested);
                     break;
                 }
                 case 'debate': {
@@ -948,27 +956,94 @@ class VibeApp {
         this.showToast(`Reacted ${emoji}`);
     }
 
-    getCommunitiesHTML(communities) {
+    getCommunitiesHTML(communities, trending = [], suggested = []) {
         return `
-            <div class="view-header animate-fade">
-                <h1 class="view-title">Communities</h1>
-                <p class="text-dim">Find your frequency. Join your tribe.</p>
+            <div class="view-header animate-fade" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px">
+                <div>
+                    <h1 class="view-title">Vibe Rooms</h1>
+                    <p class="text-dim">Find your frequency. Join the energy.</p>
+                </div>
+                <button class="btn-primary create-room-btn" onclick="window.App.showCreateRoomModal()">
+                    <span class="btn-icon">+</span> Create Room
+                </button>
             </div>
-            <div class="communities-grid">
-                ${communities && communities.length > 0
-                    ? communities.map(c => `
-                        <div class="community-card glass-panel animate-slide-up" onclick="window.App.openCommunity('${c.id}')">
-                            <div class="community-icon">${c.emoji_banner || '👥'}</div>
-                            <h3>${c.name || 'Unnamed Channel'}</h3>
-                            <p>${c.description || 'A space for minds to align.'}</p>
-                            <span class="community-category">${c.category || 'General'}</span>
-                        </div>`).join('')
-                    : `<div class="empty-state">
-                           <span style="font-size:3rem">👥</span>
-                           <p>No communities yet. The ecosystem is forming.</p>
-                       </div>`
-                }
+            
+            <!-- Trending Section -->
+            ${trending.length > 0 ? `
+                <div class="vibe-rooms-section">
+                    <h3 class="section-title">
+                        <span class="title-icon">🔥</span> Trending Now
+                    </h3>
+                    <div class="vibe-rooms-grid">
+                        ${trending.map(room => this.getVibeRoomCard(room)).join('')}
+                    </div>
+                </div>
+            ` : ''}
+            
+            <!-- Suggested Section -->
+            ${suggested.length > 0 ? `
+                <div class="vibe-rooms-section">
+                    <h3 class="section-title">
+                        <span class="title-icon">✨</span> Your Vibe Matches
+                    </h3>
+                    <div class="vibe-rooms-grid">
+                        ${suggested.map(room => this.getVibeRoomCard(room)).join('')}
+                    </div>
+                </div>
+            ` : ''}
+            
+            <!-- All Rooms -->
+            <div class="vibe-rooms-section">
+                <h3 class="section-title">
+                    <span class="title-icon">🌊</span> All Vibe Rooms
+                </h3>
+                <div class="vibe-rooms-grid">
+                    ${communities && communities.length > 0
+                        ? communities.map(room => this.getVibeRoomCard(room)).join('')
+                        : `<div class="empty-state">
+                               <span style="font-size:3rem">🌊</span>
+                               <p>No vibe rooms yet. Be the first to create one!</p>
+                               <button class="btn-primary" onclick="window.App.showCreateRoomModal()" style="margin-top:15px">
+                                   Create Vibe Room
+                               </button>
+                           </div>`
+                    }
+                </div>
             </div>`;
+    }
+
+    getVibeRoomCard(room) {
+        const energyLevel = room.energy_score > 1000 ? 'high' : room.energy_score > 500 ? 'medium' : 'low';
+        const isActive = room.active_count > 5;
+        
+        return `
+            <div class="vibe-room-card glass-panel animate-slide-up energy-${energyLevel}" 
+                 onclick="window.App.openVibeRoom('${room.id}')"
+                 style="background-image: ${room.cover_image_url ? `url(${room.cover_image_url})` : 'none'}">
+                <div class="vibe-room-card-overlay"></div>
+                <div class="vibe-room-content">
+                    <div class="vibe-room-header">
+                        <span class="vibe-room-emoji">${room.emoji_banner || '🌊'}</span>
+                        ${isActive ? '<span class="active-indicator">● Live</span>' : ''}
+                    </div>
+                    <h3 class="vibe-room-name">${room.name}</h3>
+                    <p class="vibe-room-description">${room.description || 'Join the energy.'}</p>
+                    <div class="vibe-room-tags">
+                        ${(room.vibe_tags || []).slice(0, 3).map(tag => `
+                            <span class="vibe-tag">${tag}</span>
+                        `).join('')}
+                    </div>
+                    <div class="vibe-room-stats">
+                        <span class="stat">
+                            <span class="stat-icon">👥</span> ${room.member_count || 0}
+                        </span>
+                        <span class="stat">
+                            <span class="stat-icon">⚡</span> ${room.energy_score || 0}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        `;
     }
 
     getDebatesListHTML(debates) {
@@ -1113,6 +1188,504 @@ class VibeApp {
         } catch (err) {
             this.showToast('Could not post: ' + err.message);
         }
+    }
+
+    // ============================================
+    // VIBE ROOMS - ENHANCED COMMUNITIES
+    // ============================================
+
+    showCreateRoomModal() {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        
+        content.innerHTML = `
+            <div class="create-room-modal">
+                <div class="modal-header">
+                    <h2>Create Vibe Room</h2>
+                    <button class="modal-close" onclick="window.App.closeModal()">×</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>Room Name</label>
+                        <input type="text" id="room-name" class="login-input" placeholder="Give your room a name..." maxlength="50">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Description</label>
+                        <textarea id="room-description" class="login-input" placeholder="What's the vibe?" rows="3" maxlength="200"></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Emoji</label>
+                        <input type="text" id="room-emoji" class="login-input" placeholder="🌊" maxlength="2" value="🌊">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Vibe Tags (comma separated)</label>
+                        <input type="text" id="room-tags" class="login-input" placeholder="chill, music, art...">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Cover Image URL (optional)</label>
+                        <input type="text" id="room-cover" class="login-input" placeholder="https://...">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Privacy</label>
+                        <select id="room-privacy" class="login-input">
+                            <option value="false">Public - Anyone can join</option>
+                            <option value="true">Private - Request to join</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Rules (optional)</label>
+                        <textarea id="room-rules" class="login-input" placeholder="Set the tone for your room..." rows="3"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" onclick="window.App.closeModal()">Cancel</button>
+                    <button class="btn-primary" onclick="window.App.createVibeRoom()">Create Room</button>
+                </div>
+            </div>
+        `;
+        
+        modal.classList.remove('hidden');
+    }
+
+    async createVibeRoom() {
+        const name = document.getElementById('room-name')?.value?.trim();
+        const description = document.getElementById('room-description')?.value?.trim();
+        const emoji = document.getElementById('room-emoji')?.value?.trim() || '🌊';
+        const tagsInput = document.getElementById('room-tags')?.value?.trim();
+        const coverImage = document.getElementById('room-cover')?.value?.trim();
+        const isPrivate = document.getElementById('room-privacy')?.value === 'true';
+        const rules = document.getElementById('room-rules')?.value?.trim();
+        
+        if (!name) {
+            this.showToast('Please enter a room name');
+            return;
+        }
+        
+        const tags = tagsInput ? tagsInput.split(',').map(t => t.trim()).filter(t => t) : [];
+        
+        try {
+            const room = await this.services.vibeRooms.createVibeRoom(State.user.id, {
+                name,
+                description,
+                emoji,
+                tags,
+                coverImage,
+                isPrivate,
+                rules
+            });
+            
+            this.closeModal();
+            this.showToast('Vibe Room created! 🎉');
+            this.openVibeRoom(room.id);
+        } catch (err) {
+            console.error('Error creating room:', err);
+            this.showToast('Could not create room: ' + err.message);
+        }
+    }
+
+    async openVibeRoom(roomId) {
+        const container = document.getElementById('view-container');
+        if (!container) return;
+
+        container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+
+        try {
+            const room = await this.services.vibeRooms.getRoomDetails(roomId);
+            if (!room) {
+                container.innerHTML = '<div class="empty-state"><p>Vibe Room not found.</p></div>';
+                return;
+            }
+
+            const userRole = await this.services.vibeRooms.isRoomMember(roomId, State.user?.id);
+            const isMember = !!userRole;
+            const isOwner = userRole === 'owner';
+            
+            // Track activity
+            if (isMember) {
+                this.services.vibeRooms.trackActivity(roomId, State.user.id);
+            }
+            
+            container.innerHTML = this.getVibeRoomDetailHTML(room, isMember, isOwner, userRole);
+            this.attachVibeRoomEvents(roomId, isMember);
+            
+            // Load initial tab content
+            if (isMember) {
+                this.loadVibeRoomTab(roomId, 'feed');
+            }
+        } catch (err) {
+            console.error('Error opening vibe room:', err);
+            container.innerHTML = '<div class="empty-state"><p>Could not load Vibe Room.</p></div>';
+        }
+    }
+
+    getVibeRoomDetailHTML(room, isMember, isOwner, userRole) {
+        const coverStyle = room.cover_image_url ? 
+            `background-image: linear-gradient(to bottom, rgba(0,0,0,0.3), rgba(0,0,0,0.8)), url(${room.cover_image_url})` :
+            'background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange))';
+        
+        return `
+            <div class="vibe-room-container" data-room-id="${room.id}">
+                <!-- Room Header -->
+                <div class="vibe-room-header" style="${coverStyle}">
+                    <button class="btn-back" onclick="window.App.navigate('communities')">← Back</button>
+                    
+                    <div class="vibe-room-identity">
+                        <span class="room-emoji">${room.emoji_banner || '🌊'}</span>
+                        <h1 class="room-name">${room.name}</h1>
+                        <p class="room-description">${room.description || ''}</p>
+                        
+                        <div class="room-tags">
+                            ${(room.vibe_tags || []).map(tag => `<span class="vibe-tag-large">${tag}</span>`).join('')}
+                        </div>
+                        
+                        <div class="room-stats-bar">
+                            <span class="stat"><span class="stat-icon">👥</span> ${room.member_count || 0} members</span>
+                            <span class="stat"><span class="stat-icon">⚡</span> ${room.energy_score || 0} energy</span>
+                            ${room.is_private ? '<span class="stat private">🔒 Private</span>' : '<span class="stat public">🌐 Public</span>'}
+                        </div>
+                    </div>
+                    
+                    <div class="room-actions">
+                        ${isMember 
+                            ? `
+                                <button class="btn-secondary" onclick="window.App.leaveVibeRoom('${room.id}')">Leave</button>
+                                ${isOwner ? `<button class="btn-secondary" onclick="window.App.showRoomSettings('${room.id}')">Settings</button>` : ''}
+                            `
+                            : `<button class="btn-primary join-room-btn" onclick="window.App.joinVibeRoom('${room.id}')">Join Room</button>`
+                        }
+                    </div>
+                </div>
+                
+                ${isMember ? `
+                    <!-- Room Tabs -->
+                    <div class="vibe-room-tabs">
+                        <button class="room-tab active" data-tab="feed" onclick="window.App.switchVibeRoomTab('${room.id}', 'feed')">
+                            <span class="tab-icon">📝</span> Feed
+                        </button>
+                        <button class="room-tab" data-tab="chat" onclick="window.App.switchVibeRoomTab('${room.id}', 'chat')">
+                            <span class="tab-icon">💬</span> Chat
+                        </button>
+                        <button class="room-tab" data-tab="media" onclick="window.App.switchVibeRoomTab('${room.id}', 'media')">
+                            <span class="tab-icon">🎵</span> Media
+                        </button>
+                        <button class="room-tab" data-tab="members" onclick="window.App.switchVibeRoomTab('${room.id}', 'members')">
+                            <span class="tab-icon">👥</span> Members
+                        </button>
+                    </div>
+                    
+                    <!-- Tab Content -->
+                    <div class="vibe-room-content" id="vibe-room-content">
+                        <div class="loader-view"><div class="spinner"></div></div>
+                    </div>
+                ` : `
+                    <div class="join-prompt glass-panel">
+                        <p>Join this Vibe Room to see the feed, chat, and connect with members.</p>
+                        <button class="btn-primary" onclick="window.App.joinVibeRoom('${room.id}')">Join Now</button>
+                    </div>
+                `}
+            </div>
+        `;
+    }
+
+    async loadVibeRoomTab(roomId, tab) {
+        const contentContainer = document.getElementById('vibe-room-content');
+        if (!contentContainer) return;
+        
+        contentContainer.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+        
+        try {
+            let content = '';
+            
+            switch(tab) {
+                case 'feed':
+                    content = await this.getVibeRoomFeed(roomId);
+                    break;
+                case 'chat':
+                    content = await this.getVibeRoomChat(roomId);
+                    break;
+                case 'media':
+                    content = await this.getVibeRoomMedia(roomId);
+                    break;
+                case 'members':
+                    content = await this.getVibeRoomMembers(roomId);
+                    break;
+                default:
+                    content = await this.getVibeRoomFeed(roomId);
+            }
+            
+            contentContainer.innerHTML = content;
+            
+            // Start chat polling if on chat tab
+            if (tab === 'chat') {
+                this.startChatPolling(roomId);
+            } else {
+                this.stopChatPolling();
+            }
+        } catch (err) {
+            console.error('Error loading tab:', err);
+            contentContainer.innerHTML = '<div class="empty-state"><p>Could not load content.</p></div>';
+        }
+    }
+
+    async switchVibeRoomTab(roomId, tab) {
+        // Update tab UI
+        document.querySelectorAll('.room-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.tab === tab);
+        });
+        
+        await this.loadVibeRoomTab(roomId, tab);
+    }
+
+    async getVibeRoomFeed(roomId) {
+        const posts = await this.services.vibeRooms.getRoomPosts(roomId, 50);
+        
+        if (posts.length === 0) {
+            return `
+                <div class="empty-state">
+                    <span style="font-size:3rem">📝</span>
+                    <p>No posts yet. Start the conversation!</p>
+                </div>
+                <div class="post-composer glass-panel">
+                    <textarea id="room-post-input" class="login-input" placeholder="Share your vibe..." rows="3"></textarea>
+                    <button class="btn-primary" onclick="window.App.postToVibeRoom('${roomId}')">Post</button>
+                </div>
+            `;
+        }
+        
+        return `
+            <div class="vibe-room-feed">
+                <div class="post-composer glass-panel">
+                    <textarea id="room-post-input" class="login-input" placeholder="Share your vibe..." rows="3"></textarea>
+                    <button class="btn-primary" onclick="window.App.postToVibeRoom('${roomId}')">Post</button>
+                </div>
+                
+                ${posts.map((post, index) => `
+                    <div class="room-post-card glass-panel energy-${post.energy > 100 ? 'high' : post.energy > 50 ? 'medium' : 'low'}" style="--post-rank: ${index}">
+                        ${index < 3 ? `<div class="trending-badge">🔥 Trending #${index + 1}</div>` : ''}
+                        <div class="post-header">
+                            <img src="${post.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + post.user_id}" class="post-avatar">
+                            <div class="post-meta">
+                                <strong>${post.user?.name || post.user?.username}</strong>
+                                <span class="text-dim">@${post.user?.username}</span>
+                            </div>
+                            <span class="post-energy">⚡ ${post.energy}</span>
+                        </div>
+                        <p class="post-content">${post.content}</p>
+                        ${post.media_url ? `<img src="${post.media_url}" class="post-media">` : ''}
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    async getVibeRoomChat(roomId) {
+        const messages = await this.services.vibeRooms.getChatMessages(roomId, 50);
+        
+        return `
+            <div class="vibe-room-chat">
+                <div class="chat-messages" id="chat-messages">
+                    ${messages.length === 0 
+                        ? '<div class="chat-empty">No messages yet. Say hi! 👋</div>'
+                        : messages.map(msg => `
+                            <div class="chat-message">
+                                <img src="${msg.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.user_id}" class="chat-avatar">
+                                <div class="chat-content">
+                                    <div class="chat-header">
+                                        <strong>${msg.user?.name || msg.user?.username}</strong>
+                                        <span class="chat-time">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                    </div>
+                                    <p class="chat-text">${msg.content}</p>
+                                </div>
+                            </div>
+                        `).join('')
+                    }
+                </div>
+                <div class="chat-input-area glass-panel">
+                    <input type="text" id="chat-input" class="login-input" placeholder="Type a message..." onkeypress="if(event.key==='Enter')window.App.sendChatMessage('${roomId}')">
+                    <button class="btn-primary" onclick="window.App.sendChatMessage('${roomId}')">Send</button>
+                </div>
+            </div>
+        `;
+    }
+
+    async getVibeRoomMedia(roomId) {
+        const media = await this.services.vibeRooms.getRoomMedia(roomId, 50);
+        
+        return `
+            <div class="vibe-room-media">
+                <div class="media-upload glass-panel">
+                    <button class="btn-secondary" onclick="window.App.showAddMediaModal('${roomId}')">+ Add Media</button>
+                </div>
+                
+                ${media.length === 0
+                    ? '<div class="empty-state"><span style="font-size:3rem">🎵</span><p>No media yet. Add some vibes!</p></div>'
+                    : `<div class="media-grid">
+                        ${media.map(m => `
+                            <div class="media-card glass-panel">
+                                ${m.embed_url 
+                                    ? `<div class="media-embed">${m.embed_url}</div>`
+                                    : `<div class="media-preview ${m.media_type}">${m.media_type === 'video' ? '▶️' : m.media_type === 'audio' ? '🎵' : '🖼️'}</div>`
+                                }
+                                <div class="media-info">
+                                    <h4>${m.title || 'Untitled'}</h4>
+                                    <p>by ${m.user?.name || m.user?.username}</p>
+                                    <span class="media-votes">▲ ${m.vote_count}</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>`
+                }
+            </div>
+        `;
+    }
+
+    async getVibeRoomMembers(roomId) {
+        const members = await this.services.vibeRooms.getRoomMembers(roomId, 100);
+        
+        return `
+            <div class="vibe-room-members">
+                <div class="members-grid">
+                    ${members.map(m => {
+                        const badge = this.services.vibeRooms.getReputationBadge(m.reputation_score);
+                        return `
+                            <div class="member-card glass-panel">
+                                <img src="${m.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.user_id}" class="member-avatar">
+                                <div class="member-info">
+                                    <strong>${m.user?.name || m.user?.username}</strong>
+                                    <span class="member-role ${m.role}">${m.role}</span>
+                                    <span class="reputation-badge ${badge.class}">${badge.icon} ${badge.label} (${m.reputation_score})</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    startChatPolling(roomId) {
+        // Poll every 5 seconds
+        this.chatPollInterval = setInterval(async () => {
+            const messages = await this.services.vibeRooms.getChatMessages(roomId, 50);
+            this.updateChatDisplay(messages);
+        }, 5000);
+    }
+
+    stopChatPolling() {
+        if (this.chatPollInterval) {
+            clearInterval(this.chatPollInterval);
+            this.chatPollInterval = null;
+        }
+    }
+
+    updateChatDisplay(messages) {
+        const container = document.getElementById('chat-messages');
+        if (!container) return;
+        
+        // Only update if new messages
+        const currentCount = container.querySelectorAll('.chat-message').length;
+        if (messages.length !== currentCount) {
+            container.innerHTML = messages.map(msg => `
+                <div class="chat-message">
+                    <img src="${msg.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.user_id}" class="chat-avatar">
+                    <div class="chat-content">
+                        <div class="chat-header">
+                            <strong>${msg.user?.name || msg.user?.username}</strong>
+                            <span class="chat-time">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                        <p class="chat-text">${msg.content}</p>
+                    </div>
+                </div>
+            `).join('');
+            
+            // Scroll to bottom
+            container.scrollTop = container.scrollHeight;
+        }
+    }
+
+    async sendChatMessage(roomId) {
+        const input = document.getElementById('chat-input');
+        const content = input?.value?.trim();
+        
+        if (!content) return;
+        
+        try {
+            await this.services.vibeRooms.sendChatMessage(roomId, State.user.id, content);
+            input.value = '';
+            
+            // Refresh chat immediately
+            const messages = await this.services.vibeRooms.getChatMessages(roomId, 50);
+            this.updateChatDisplay(messages);
+        } catch (err) {
+            this.showToast('Could not send message');
+        }
+    }
+
+    async postToVibeRoom(roomId) {
+        const input = document.getElementById('room-post-input');
+        const content = input?.value?.trim();
+        
+        if (!content) {
+            this.showToast('Write something first!');
+            return;
+        }
+        
+        try {
+            await this.services.data.postToCommunity(roomId, State.user.id, content);
+            input.value = '';
+            this.showToast('Posted! ✨');
+            
+            // Refresh feed
+            this.loadVibeRoomTab(roomId, 'feed');
+            
+            // Update reputation
+            await this.services.vibeRooms.updateReputation(State.user.id, roomId);
+        } catch (err) {
+            this.showToast('Could not post: ' + err.message);
+        }
+    }
+
+    async joinVibeRoom(roomId) {
+        try {
+            await this.services.vibeRooms.joinRoom(roomId, State.user.id);
+            this.showToast('Welcome to the Vibe Room! 🎉');
+            this.openVibeRoom(roomId);
+        } catch (err) {
+            this.showToast('Could not join: ' + err.message);
+        }
+    }
+
+    async leaveVibeRoom(roomId) {
+        if (!confirm('Leave this Vibe Room?')) return;
+        
+        try {
+            await this.services.vibeRooms.leaveRoom(roomId, State.user.id);
+            this.showToast('You left the room.');
+            this.navigate('communities');
+        } catch (err) {
+            this.showToast('Could not leave: ' + err.message);
+        }
+    }
+
+    showRoomSettings(roomId) {
+        this.showToast('Room settings coming soon!');
+    }
+
+    showAddMediaModal(roomId) {
+        this.showToast('Add media feature coming soon!');
+    }
+
+    attachVibeRoomEvents(roomId, isMember) {
+        // Clean up polling when leaving
+        window.addEventListener('beforeunload', () => {
+            this.stopChatPolling();
+        });
     }
 
     getSearchHTML() {

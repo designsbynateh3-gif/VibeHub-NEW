@@ -3191,3 +3191,531 @@ export class ProfileService {
         }
     }
 }
+
+// --- VIBE ROOMS SERVICE ---
+export class VibeRoomService {
+    constructor() {}
+
+    // ============================================
+    // ROOM CREATION & MANAGEMENT
+    // ============================================
+
+    async createVibeRoom(ownerId, roomData) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('channels')
+                .insert({
+                    name: roomData.name,
+                    description: roomData.description,
+                    emoji_banner: roomData.emoji || '🌊',
+                    cover_image_url: roomData.coverImage,
+                    vibe_tags: roomData.tags || [],
+                    is_private: roomData.isPrivate || false,
+                    rules: roomData.rules,
+                    owner_id: ownerId,
+                    category: roomData.category || 'general'
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            // Add owner as first member with 'owner' role
+            await this.joinRoom(data.id, ownerId, 'owner');
+
+            return data;
+        } catch (error) {
+            console.error('Error creating vibe room:', error);
+            throw error;
+        }
+    }
+
+    async updateVibeRoom(roomId, updates) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('channels')
+                .update(updates)
+                .eq('id', roomId)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error updating vibe room:', error);
+            throw error;
+        }
+    }
+
+    async deleteVibeRoom(roomId) {
+        try {
+            const { error } = await supabaseClient
+                .from('channels')
+                .delete()
+                .eq('id', roomId);
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error deleting vibe room:', error);
+            throw error;
+        }
+    }
+
+    // ============================================
+    // ROOM DISCOVERY
+    // ============================================
+
+    async getVibeRooms(options = {}) {
+        try {
+            let query = supabaseClient
+                .from('channels')
+                .select(`
+                    *,
+                    owner:owner_id(id, username, name, avatar_url)
+                `);
+
+            // Filter by privacy
+            if (!options.includePrivate) {
+                query = query.eq('is_private', false);
+            }
+
+            // Sort by energy score (trending) or created_at (newest)
+            if (options.sort === 'trending') {
+                query = query.order('energy_score', { ascending: false });
+            } else if (options.sort === 'members') {
+                query = query.order('member_count', { ascending: false });
+            } else {
+                query = query.order('created_at', { ascending: false });
+            }
+
+            // Limit results
+            query = query.limit(options.limit || 50);
+
+            const { data, error } = await query;
+            if (error) throw error;
+
+            return data || [];
+        } catch (error) {
+            console.error('Error getting vibe rooms:', error);
+            return [];
+        }
+    }
+
+    async searchVibeRooms(query, limit = 20) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('channels')
+                .select('*')
+                .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
+                .eq('is_private', false)
+                .limit(limit);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error searching vibe rooms:', error);
+            return [];
+        }
+    }
+
+    async getTrendingVibeRooms(limit = 10) {
+        return this.getVibeRooms({ sort: 'trending', limit });
+    }
+
+    async getSuggestedVibeRooms(userId, limit = 10) {
+        try {
+            // Get user's vibe tags from their reactions
+            const { data: userReactions } = await supabaseClient
+                .from('post_reactions')
+                .select('reaction_type')
+                .eq('user_id', userId)
+                .limit(100);
+
+            const userVibes = [...new Set((userReactions || []).map(r => r.reaction_type))];
+
+            // Find rooms with matching tags
+            const { data, error } = await supabaseClient
+                .from('channels')
+                .select('*')
+                .eq('is_private', false)
+                .contains('vibe_tags', userVibes)
+                .limit(limit);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting suggested vibe rooms:', error);
+            return [];
+        }
+    }
+
+    // ============================================
+    // ROOM DETAILS
+    // ============================================
+
+    async getRoomDetails(roomId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('channels')
+                .select(`
+                    *,
+                    owner:owner_id(id, username, name, avatar_url)
+                `)
+                .eq('id', roomId)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error getting room details:', error);
+            return null;
+        }
+    }
+
+    async getRoomPosts(roomId, limit = 50) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('community_posts')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url),
+                    reactions:post_reactions(*)
+                `)
+                .eq('community_id', roomId)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+            
+            // Calculate energy for each post and sort
+            const postsWithEnergy = (data || []).map(post => ({
+                ...post,
+                energy: this.calculatePostEnergy(post)
+            }));
+            
+            return postsWithEnergy.sort((a, b) => b.energy - a.energy);
+        } catch (error) {
+            console.error('Error getting room posts:', error);
+            return [];
+        }
+    }
+
+    calculatePostEnergy(post) {
+        const reactionWeights = {
+            heat: 15, wild: 12, mindblown: 10, respect: 8,
+            admire: 7, relate: 6, laugh: 5, like: 3,
+            dislike: -2, gross: -3, cap: -1
+        };
+
+        let reactionPoints = 0;
+        (post.reactions || []).forEach(r => {
+            reactionPoints += reactionWeights[r.reaction_type] || 1;
+        });
+
+        const commentPoints = (post.comment_count || 0) * 5;
+        
+        const ageHours = (new Date() - new Date(post.created_at)) / (1000 * 60 * 60);
+        const agePenalty = ageHours * 2;
+
+        return Math.max(reactionPoints + commentPoints - agePenalty, 0);
+    }
+
+    // ============================================
+    // MEMBERSHIP & ROLES
+    // ============================================
+
+    async joinRoom(roomId, userId, role = 'new') {
+        try {
+            const { data, error } = await supabaseClient
+                .from('community_members')
+                .insert({
+                    community_id: roomId,
+                    user_id: userId,
+                    role: role
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error joining room:', error);
+            throw error;
+        }
+    }
+
+    async leaveRoom(roomId, userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('community_members')
+                .delete()
+                .eq('community_id', roomId)
+                .eq('user_id', userId);
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error leaving room:', error);
+            throw error;
+        }
+    }
+
+    async isRoomMember(roomId, userId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('community_members')
+                .select('role')
+                .eq('community_id', roomId)
+                .eq('user_id', userId)
+                .single();
+
+            if (error && error.code !== 'PGRST116') throw error;
+            return data ? data.role : null;
+        } catch (error) {
+            console.error('Error checking membership:', error);
+            return null;
+        }
+    }
+
+    async getRoomMembers(roomId, limit = 100) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('community_members')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url)
+                `)
+                .eq('community_id', roomId)
+                .order('reputation_score', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting room members:', error);
+            return [];
+        }
+    }
+
+    async updateMemberRole(roomId, userId, newRole) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('community_members')
+                .update({ role: newRole })
+                .eq('community_id', roomId)
+                .eq('user_id', userId)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error updating member role:', error);
+            throw error;
+        }
+    }
+
+    // ============================================
+    // REPUTATION SYSTEM
+    // ============================================
+
+    async updateReputation(userId, roomId) {
+        try {
+            // Calculate reputation
+            const { data: stats } = await supabaseClient
+                .from('community_posts')
+                .select('id')
+                .eq('user_id', userId)
+                .eq('community_id', roomId);
+            
+            const postCount = (stats || []).length;
+
+            const { data: reactions } = await supabaseClient
+                .from('post_reactions')
+                .select('*')
+                .in('post_id', (stats || []).map(p => p.id));
+            
+            const reactionCount = (reactions || []).length;
+
+            const { data: comments } = await supabaseClient
+                .from('comments')
+                .select('*')
+                .in('post_id', (stats || []).map(p => p.id));
+            
+            const commentCount = (comments || []).length;
+
+            const score = (postCount * 10) + (reactionCount * 5) + (commentCount * 3);
+
+            // Update reputation
+            const { error } = await supabaseClient
+                .from('community_members')
+                .update({ reputation_score: score })
+                .eq('user_id', userId)
+                .eq('community_id', roomId);
+
+            if (error) throw error;
+            return score;
+        } catch (error) {
+            console.error('Error updating reputation:', error);
+            return 0;
+        }
+    }
+
+    getReputationBadge(score) {
+        if (score >= 5000) return { icon: '👑', label: 'Legend', class: 'legend' };
+        if (score >= 1000) return { icon: '⭐', label: 'Core', class: 'core' };
+        if (score >= 500) return { icon: '💫', label: 'Regular', class: 'regular' };
+        if (score >= 100) return { icon: '🌟', label: 'Active', class: 'active' };
+        return { icon: '🆕', label: 'New', class: 'new' };
+    }
+
+    // ============================================
+    // CHAT SYSTEM (Simple Polling)
+    // ============================================
+
+    async getChatMessages(roomId, limit = 50) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('vibe_room_chat')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url)
+                `)
+                .eq('room_id', roomId)
+                .order('created_at', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+            return (data || []).reverse(); // Return oldest first
+        } catch (error) {
+            console.error('Error getting chat messages:', error);
+            return [];
+        }
+    }
+
+    async sendChatMessage(roomId, userId, content) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('vibe_room_chat')
+                .insert({
+                    room_id: roomId,
+                    user_id: userId,
+                    content: content
+                })
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url)
+                `)
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error sending chat message:', error);
+            throw error;
+        }
+    }
+
+    // ============================================
+    // MEDIA HUB
+    // ============================================
+
+    async addMedia(roomId, userId, mediaData) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('vibe_room_media')
+                .insert({
+                    room_id: roomId,
+                    user_id: userId,
+                    title: mediaData.title,
+                    media_url: mediaData.url,
+                    media_type: mediaData.type,
+                    embed_url: mediaData.embedUrl
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error adding media:', error);
+            throw error;
+        }
+    }
+
+    async getRoomMedia(roomId, limit = 50) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('vibe_room_media')
+                .select(`
+                    *,
+                    user:user_id(id, username, name, avatar_url)
+                `)
+                .eq('room_id', roomId)
+                .order('vote_count', { ascending: false })
+                .limit(limit);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting room media:', error);
+            return [];
+        }
+    }
+
+    async voteMedia(mediaId, increment = 1) {
+        try {
+            const { error } = await supabaseClient.rpc('increment_media_votes', {
+                media_id: mediaId,
+                increment_val: increment
+            });
+
+            if (error) throw error;
+            return true;
+        } catch (error) {
+            console.error('Error voting media:', error);
+            return false;
+        }
+    }
+
+    // ============================================
+    // ACTIVITY TRACKING
+    // ============================================
+
+    async trackActivity(roomId, userId) {
+        try {
+            const { error } = await supabaseClient
+                .from('vibe_room_activity')
+                .upsert({
+                    room_id: roomId,
+                    user_id: userId,
+                    last_active: new Date()
+                }, {
+                    onConflict: 'room_id,user_id'
+                });
+
+            if (error) throw error;
+        } catch (error) {
+            console.error('Error tracking activity:', error);
+        }
+    }
+
+    async getActiveUserCount(roomId) {
+        try {
+            const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+            
+            const { count, error } = await supabaseClient
+                .from('vibe_room_activity')
+                .select('*', { count: 'exact', head: true })
+                .eq('room_id', roomId)
+                .gte('last_active', fiveMinutesAgo);
+
+            if (error) throw error;
+            return count || 0;
+        } catch (error) {
+            console.error('Error getting active count:', error);
+            return 0;
+        }
+    }
+}
