@@ -501,7 +501,7 @@ class VibeApp {
     openGameHub() {
         this.showLoadingScreen();
         setTimeout(() => {
-            window.location.href = 'vibehub-game-lobby-v9.html';
+            window.App.navigate('gameroom');
         }, 2000);
     }
 
@@ -1587,9 +1587,9 @@ class VibeApp {
                         const badge = this.services.vibeRooms.getReputationBadge(m.reputation_score);
                         return `
                             <div class="member-card glass-panel">
-                                <img src="${m.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.user_id}" class="member-avatar" onclick="window.App.navigate('profile', '${m.user_id}')" style="cursor: pointer;">
+                                <img src="${m.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.user.id}" class="member-avatar" onclick="window.App.navigate('profile', '${m.user.id}')" style="cursor: pointer;">
                                 <div class="member-info">
-                                    <strong onclick="window.App.navigate('profile', '${m.user_id}')" style="cursor: pointer;">${m.user?.name || m.user?.username}</strong>
+                                    <strong onclick="window.App.navigate('profile', '${m.user.id}')" style="cursor: pointer;">${m.user?.name || m.user?.username}</strong>
                                     <span class="member-role ${m.role}">${m.role}</span>
                                     <span class="reputation-badge ${badge.class}">${badge.icon} ${badge.label} (${m.reputation_score})</span>
                                 </div>
@@ -1625,10 +1625,10 @@ class VibeApp {
         if (messages.length !== currentCount) {
             container.innerHTML = messages.map(msg => `
                 <div class="chat-message">
-                    <img src="${msg.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.user_id}" class="chat-avatar" onclick="window.App.navigate('profile', '${msg.user_id}')" style="cursor: pointer;">
+                    <img src="${msg.user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + msg.user.id}" class="chat-avatar" onclick="window.App.navigate('profile', '${msg.user.id}')" style="cursor: pointer;">
                     <div class="chat-content">
                         <div class="chat-header">
-                            <strong onclick="window.App.navigate('profile', '${msg.user_id}')" style="cursor: pointer;">${msg.user?.name || msg.user?.username}</strong>
+                            <strong onclick="window.App.navigate('profile', '${msg.user.id}')" style="cursor: pointer;">${msg.user?.name || msg.user?.username}</strong>
                             <span class="chat-time">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                         </div>
                         <p class="chat-text">${msg.content}</p>
