@@ -8827,3 +8827,589 @@ body {
         grid-template-columns: 1fr;
     }
 }
+
+/* ============================================
+   MOBILE PROFILE REDESIGN - EXPANDED LAYOUT
+   ============================================ */
+
+/* Mobile Profile Container - Full Width with Edge Padding */
+.mobile-profile-container {
+    width: 100%;
+    min-height: 100vh;
+    padding: 0;
+    margin: 0;
+    position: relative;
+    background: var(--bg-main);
+}
+
+/* Immersive Header Section - 35% Viewport Height */
+.mobile-profile-header {
+    width: 100%;
+    height: 35vh;
+    min-height: 280px;
+    max-height: 400px;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Animated Gradient Banner Background */
+.mobile-profile-banner {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        135deg,
+        var(--primary-purple) 0%,
+        #ff6432 25%,
+        var(--primary-purple) 50%,
+        #9d50bb 75%,
+        var(--primary-orange) 100%
+    );
+    background-size: 400% 400%;
+    animation: bannerGradientShift 15s ease infinite;
+}
+
+@keyframes bannerGradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+/* Banner with Custom Image */
+.mobile-profile-banner.has-image {
+    background-size: cover;
+    background-position: center;
+    animation: none;
+}
+
+/* Smooth Fade Overlay */
+.mobile-profile-banner-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.1) 0%,
+        rgba(0, 0, 0, 0.3) 50%,
+        rgba(0, 0, 0, 0.7) 80%,
+        var(--bg-card) 100%
+    );
+}
+
+/* Profile Picture Section - Overlapping Banner */
+.mobile-profile-avatar-section {
+    position: relative;
+    margin-top: -60px;
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    margin-bottom: 20px;
+}
+
+.mobile-profile-avatar-wrapper {
+    position: relative;
+    padding: 5px;
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    border-radius: 50%;
+    box-shadow: 0 0 30px rgba(157, 80, 187, 0.5),
+                0 0 60px rgba(255, 100, 50, 0.3);
+    animation: avatarGlow 3s ease-in-out infinite;
+}
+
+@keyframes avatarGlow {
+    0%, 100% { box-shadow: 0 0 30px rgba(157, 80, 187, 0.5), 0 0 60px rgba(255, 100, 50, 0.3); }
+    50% { box-shadow: 0 0 40px rgba(157, 80, 187, 0.7), 0 0 80px rgba(255, 100, 50, 0.5); }
+}
+
+.mobile-profile-avatar {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 4px solid var(--bg-card);
+    background: var(--bg-card);
+    display: block;
+}
+
+.mobile-profile-avatar-wrapper:active {
+    transform: scale(0.95);
+}
+
+/* Profile Identity Section */
+.mobile-profile-identity {
+    text-align: center;
+    padding: 0 20px 25px;
+}
+
+.mobile-profile-name-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+}
+
+.mobile-profile-name {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    font-weight: 800;
+    color: var(--text-main);
+    margin: 0;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.mobile-profile-badge-admin {
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    color: white;
+    padding: 4px 12px;
+    border-radius: 15px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.mobile-profile-handle {
+    color: var(--text-dim);
+    font-size: 1rem;
+    margin: 0 0 15px 0;
+}
+
+.mobile-profile-bio {
+    color: var(--text-main);
+    font-size: 1rem;
+    line-height: 1.6;
+    max-width: 100%;
+    margin: 0 auto 20px;
+    padding: 0 10px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Vibe Titles */
+.mobile-profile-vibe-titles {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    padding: 0 10px;
+}
+
+.mobile-vibe-title {
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-weight: 600;
+    font-size: 0.85rem;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-light);
+}
+
+/* Stats Section - Full Width Horizontal Row */
+.mobile-profile-stats-section {
+    padding: 25px 20px;
+    margin: 0;
+    background: rgba(255, 255, 255, 0.02);
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.mobile-profile-stats-row {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    gap: 0;
+}
+
+.mobile-stat-item {
+    text-align: center;
+    flex: 1;
+    position: relative;
+}
+
+.mobile-stat-item:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 40px;
+    background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.2), transparent);
+}
+
+.mobile-stat-value {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 4px;
+}
+
+.mobile-stat-label {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+/* Action Buttons Section */
+.mobile-profile-actions {
+    padding: 25px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.mobile-profile-btn {
+    width: 100%;
+    padding: 16px 24px;
+    border-radius: 14px;
+    font-weight: 600;
+    font-size: 1rem;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.mobile-profile-btn-primary {
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    color: white;
+    box-shadow: 0 4px 15px rgba(157, 80, 187, 0.4);
+}
+
+.mobile-profile-btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 25px rgba(157, 80, 187, 0.5);
+}
+
+.mobile-profile-btn-primary:active {
+    transform: scale(0.98);
+}
+
+.mobile-profile-btn-secondary {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-main);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.mobile-profile-btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+/* "I Like Your Vibe" Button */
+.mobile-btn-vibe-like {
+    background: linear-gradient(135deg, rgba(255, 100, 150, 0.15), rgba(255, 50, 100, 0.1));
+    color: #ff6496;
+    border: 2px solid rgba(255, 100, 150, 0.3);
+    box-shadow: 0 0 20px rgba(255, 100, 150, 0.2);
+    animation: vibePulse 2s ease-in-out infinite;
+}
+
+@keyframes vibePulse {
+    0%, 100% { box-shadow: 0 0 20px rgba(255, 100, 150, 0.2); }
+    50% { box-shadow: 0 0 30px rgba(255, 100, 150, 0.4), 0 0 40px rgba(255, 100, 150, 0.2); }
+}
+
+.mobile-btn-vibe-like:hover {
+    background: linear-gradient(135deg, rgba(255, 100, 150, 0.25), rgba(255, 50, 100, 0.2));
+    transform: translateY(-2px);
+}
+
+.mobile-btn-vibe-like.liked {
+    background: linear-gradient(135deg, rgba(255, 100, 150, 0.3), rgba(255, 50, 100, 0.25));
+    border-color: rgba(255, 100, 150, 0.6);
+    box-shadow: 0 0 30px rgba(255, 100, 150, 0.4);
+    animation: none;
+}
+
+.mobile-btn-vibe-like .vibe-heart {
+    font-size: 1.3rem;
+}
+
+/* Action Buttons Row */
+.mobile-action-row {
+    display: flex;
+    gap: 12px;
+}
+
+.mobile-action-row .mobile-profile-btn {
+    flex: 1;
+}
+
+/* Top Friends Section - Horizontal Scroll */
+.mobile-top-friends-section {
+    padding: 25px 0;
+    margin: 0;
+}
+
+.mobile-top-friends-header {
+    padding: 0 20px 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.mobile-top-friends-header h3 {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    color: var(--text-main);
+    margin: 0;
+}
+
+.mobile-top-friends-scroll {
+    display: flex;
+    gap: 15px;
+    overflow-x: auto;
+    padding: 10px 20px 20px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.mobile-top-friends-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.mobile-top-friend-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    scroll-snap-align: start;
+    flex-shrink: 0;
+}
+
+.mobile-top-friend-avatar-wrapper {
+    position: relative;
+    padding: 3px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    transition: all 0.3s ease;
+}
+
+.mobile-top-friend-avatar-wrapper.glow-bright {
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    box-shadow: 0 0 15px rgba(157, 80, 187, 0.5);
+}
+
+.mobile-top-friend-avatar-wrapper.glow-medium {
+    background: linear-gradient(135deg, rgba(157, 80, 187, 0.6), rgba(255, 157, 0, 0.6));
+}
+
+.mobile-top-friend-avatar {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid var(--bg-card);
+    cursor: pointer;
+    transition: transform 0.2s ease;
+}
+
+.mobile-top-friend-avatar:active {
+    transform: scale(0.95);
+}
+
+.mobile-top-friend-name {
+    font-size: 0.8rem;
+    color: var(--text-main);
+    max-width: 70px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+}
+
+.mobile-top-friend-empty {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    border: 2px dashed rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    font-size: 1.5rem;
+}
+
+/* Music Player Section - MySpace Inspired */
+.mobile-music-player-section {
+    padding: 20px;
+    margin: 0 20px 20px;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mobile-music-player {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.mobile-music-album-art {
+    width: 60px;
+    height: 60px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    flex-shrink: 0;
+}
+
+.mobile-music-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.mobile-music-track {
+    font-weight: 600;
+    color: var(--text-main);
+    margin: 0 0 4px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mobile-music-artist {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    margin: 0;
+}
+
+.mobile-music-play-btn {
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--primary-purple), var(--primary-orange));
+    border: none;
+    color: white;
+    font-size: 1.2rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 15px rgba(157, 80, 187, 0.4);
+    transition: all 0.3s ease;
+}
+
+.mobile-music-play-btn:active {
+    transform: scale(0.95);
+}
+
+/* Content Section - Expanded Grid */
+.mobile-profile-content {
+    padding: 20px;
+}
+
+.mobile-content-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 15px;
+}
+
+.mobile-content-add-box {
+    aspect-ratio: 1;
+    border-radius: 16px;
+    border: 2px dashed rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.03);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--text-dim);
+    transition: all 0.3s ease;
+}
+
+.mobile-content-add-box:hover {
+    border-color: var(--primary-purple);
+    background: rgba(157, 80, 187, 0.1);
+}
+
+.mobile-content-add-box .add-icon {
+    font-size: 2rem;
+}
+
+.mobile-content-add-box span {
+    font-size: 0.9rem;
+}
+
+/* Section Spacing Helpers */
+.mobile-section-spacer {
+    height: 1px;
+    background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.1), transparent);
+    margin: 0 20px;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 480px) {
+    .mobile-profile-header {
+        height: 30vh;
+        min-height: 240px;
+    }
+    
+    .mobile-profile-avatar {
+        width: 100px;
+        height: 100px;
+    }
+    
+    .mobile-profile-name {
+        font-size: 1.6rem;
+    }
+    
+    .mobile-stat-value {
+        font-size: 1.5rem;
+    }
+    
+    .mobile-top-friend-avatar {
+        width: 60px;
+        height: 60px;
+    }
+    
+    .mobile-content-grid {
+        gap: 12px;
+    }
+}
+
+/* Mobile-First Responsive Logic for Profile */
+
+/* Default: Show mobile profile, hide desktop profile */
+.mobile-profile-container {
+    display: block;
+}
+
+.profile-container.desktop-only {
+    display: none;
+}
+
+/* Tablet and Desktop: Hide mobile profile, show desktop profile */
+@media (min-width: 769px) {
+    .mobile-profile-container {
+        display: none !important;
+    }
+    
+    .profile-container.desktop-only {
+        display: block !important;
+    }
+}
+
+/* Ensure view-container allows full-width profiles */
+#view-container .mobile-profile-container {
+    width: 100%;
+    max-width: 100%;
+}
+
+/* Fix for profile view scroll */
+.mobile-profile-container {
+    overflow-x: hidden;
+}

@@ -3244,8 +3244,150 @@ class VibeApp {
         // Build Top 8 slots (always 8, fill empty for owner view)
         const topEightSlots = this.buildTopEightSlots(topEightData, isOwnProfile);
         
+        // Build mobile Top Friends scroll HTML
+        const mobileTopFriendsHTML = this.buildMobileTopFriendsHTML(topEightData, isOwnProfile);
+        
         return `
-            <div class="profile-container animate-fade-in" ${bgStyle} data-user-id="${user.id}">
+            <!-- MOBILE PROFILE LAYOUT -->
+            <div class="mobile-profile-container" data-user-id="${user.id}">
+                <!-- Immersive Header with Banner -->
+                <div class="mobile-profile-header">
+                    <div class="mobile-profile-banner ${user.banner_url ? 'has-image' : ''}" style="${bannerStyle}">
+                        <div class="mobile-profile-banner-overlay"></div>
+                    </div>
+                </div>
+                
+                <!-- Profile Avatar (overlapping banner) -->
+                <div class="mobile-profile-avatar-section">
+                    <div class="mobile-profile-avatar-wrapper" onclick="window.App.showAvatarModal && window.App.showAvatarModal()">
+                        <img src="${user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.id}" 
+                             class="mobile-profile-avatar" 
+                             alt="${user.name}">
+                    </div>
+                </div>
+                
+                <!-- Identity Section -->
+                <div class="mobile-profile-identity">
+                    <div class="mobile-profile-name-row">
+                        <h1 class="mobile-profile-name">${user.name || user.username || 'VibeUser'}</h1>
+                        ${user.role === 'admin' ? '<span class="mobile-profile-badge-admin">Admin</span>' : ''}
+                    </div>
+                    <p class="mobile-profile-handle">@${user.username || 'user'}</p>
+                    <p class="mobile-profile-bio">${user.bio || 'New Mind on VibeHub'}</p>
+                    
+                    ${topVibes.length > 0 ? `
+                        <div class="mobile-profile-vibe-titles">
+                            ${topVibes.map((vibe) => `
+                                <span class="mobile-vibe-title ${vibe.vibe_type}">
+                                    ${this.getVibeEmoji(vibe.vibe_type)} ${this.getVibeLabel(vibe.vibe_type)}
+                                </span>
+                            `).join('')}
+                        </div>
+                    ` : ''}
+                </div>
+                
+                <!-- Stats Section - Full Width -->
+                <div class="mobile-profile-stats-section">
+                    <div class="mobile-profile-stats-row">
+                        <div class="mobile-stat-item">
+                            <span class="mobile-stat-value">${stats.posts || 0}</span>
+                            <span class="mobile-stat-label">Posts</span>
+                        </div>
+                        <div class="mobile-stat-item">
+                            <span class="mobile-stat-value">${stats.vibeHits || 0}</span>
+                            <span class="mobile-stat-label">Vibe Hits</span>
+                        </div>
+                        <div class="mobile-stat-item">
+                            <span class="mobile-stat-value vibe-likes-count">${vibeLikesCount}</span>
+                            <span class="mobile-stat-label">Vibe Likes</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Action Buttons -->
+                <div class="mobile-profile-actions">
+                    ${isOwnProfile ? `
+                        <button class="mobile-profile-btn mobile-profile-btn-primary" onclick="window.App.showEditProfileModal()">
+                            <span>✏️</span> Edit Profile
+                        </button>
+                        <button class="mobile-profile-btn mobile-profile-btn-secondary" onclick="window.App.navigate('settings')">
+                            <span>⚙️</span> Settings
+                        </button>
+                    ` : `
+                        <button class="mobile-profile-btn mobile-btn-vibe-like ${hasLikedVibe ? 'liked' : ''}" 
+                                onclick="window.App.toggleVibeLike('${user.id}')" 
+                                id="mobile-vibe-like-btn-${user.id}">
+                            <span class="vibe-heart">${hasLikedVibe ? '❤️' : '🤍'}</span>
+                            <span>${hasLikedVibe ? 'Liked' : "I Like Your Vibe"}</span>
+                        </button>
+                        <div class="mobile-action-row">
+                            ${this.getMobileFriendButtonHTML(user.id, friendshipStatus)}
+                            <button class="mobile-profile-btn mobile-profile-btn-secondary" onclick="window.App.startMessage && window.App.startMessage('${user.id}')">
+                                <span>💬</span> Message
+                            </button>
+                        </div>
+                    `}
+                </div>
+                
+                <!-- Top Friends Section (Horizontal Scroll) -->
+                <div class="mobile-top-friends-section">
+                    <div class="mobile-top-friends-header">
+                        <h3>Top Friends</h3>
+                    </div>
+                    <div class="mobile-top-friends-scroll">
+                        ${mobileTopFriendsHTML}
+                    </div>
+                </div>
+                
+                <!-- Music Player Section -->
+                ${user.music_url ? `
+                    <div class="mobile-music-player-section">
+                        <div class="mobile-music-player">
+                            <div class="mobile-music-album-art">🎵</div>
+                            <div class="mobile-music-info">
+                                <p class="mobile-music-track">Profile Vibe Track</p>
+                                <p class="mobile-music-artist">Click to play</p>
+                            </div>
+                            <button class="mobile-music-play-btn" onclick="window.App.toggleProfileMusicEnhanced && window.App.toggleProfileMusicEnhanced()">
+                                ▶
+                            </button>
+                        </div>
+                        <audio id="profile-music-audio" src="${user.music_url}" preload="metadata"></audio>
+                    </div>
+                ` : ''}
+                
+                <div class="mobile-section-spacer"></div>
+                
+                <!-- Profile Tabs -->
+                <div class="profile-tabs-container">
+                    <div class="profile-tabs" id="profile-tabs">
+                        <button class="profile-tab active" data-tab="vibes" onclick="window.App.switchProfileTab('vibes', '${user.id}')">
+                            <span class="tab-icon">📝</span>
+                            <span class="tab-label">Vibes</span>
+                        </button>
+                        <button class="profile-tab" data-tab="media" onclick="window.App.switchProfileTab('media', '${user.id}')">
+                            <span class="tab-icon">🖼️</span>
+                            <span class="tab-label">Media</span>
+                        </button>
+                        <button class="profile-tab" data-tab="reactions" onclick="window.App.switchProfileTab('reactions', '${user.id}')">
+                            <span class="tab-icon">❤️</span>
+                            <span class="tab-label">Reactions</span>
+                        </button>
+                        <button class="profile-tab" data-tab="about" onclick="window.App.switchProfileTab('about', '${user.id}')">
+                            <span class="tab-icon">ℹ️</span>
+                            <span class="tab-label">About</span>
+                        </button>
+                    </div>
+                    
+                    <!-- Tab Content Container -->
+                    <div class="profile-tab-content" id="profile-tab-content">
+                        ${await this.renderProfileTabContent('vibes', user.id, pinnedPost)}
+                    </div>
+                </div>
+            </div>
+            
+            <!-- DESKTOP PROFILE LAYOUT (hidden on mobile) -->
+            <div class="profile-container animate-fade-in desktop-only" ${bgStyle} data-user-id="${user.id}">
                 <!-- Cover Section -->
                 <div class="profile-cover" style="${bannerStyle}">
                     <div class="profile-cover-overlay"></div>
@@ -3659,6 +3801,77 @@ class VibeApp {
         }
         
         return slots.join('');
+    }
+
+    // Mobile Top Friends HTML Builder - Horizontal Scroll
+    buildMobileTopFriendsHTML(topEightData, isOwnProfile) {
+        const items = [];
+        
+        // Add existing friends
+        for (let i = 0; i < 8; i++) {
+            const friend = topEightData[i];
+            if (friend) {
+                items.push(`
+                    <div class="mobile-top-friend-item">
+                        <div class="mobile-top-friend-avatar-wrapper ${friend.glowIntensity}">
+                            <img src="${friend.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + friend.id}" 
+                                 class="mobile-top-friend-avatar" 
+                                 alt="${friend.name}"
+                                 onclick="window.App.navigate('profile', '${friend.id}')">
+                        </div>
+                        <span class="mobile-top-friend-name">${friend.name || friend.username}</span>
+                    </div>
+                `);
+            } else if (isOwnProfile) {
+                // Empty slot for owner
+                items.push(`
+                    <div class="mobile-top-friend-item" onclick="window.App.showAddToTopEight()">
+                        <div class="mobile-top-friend-empty">+</div>
+                        <span class="mobile-top-friend-name">Add</span>
+                    </div>
+                `);
+            } else {
+                // Empty slot for visitor (show placeholder)
+                items.push(`
+                    <div class="mobile-top-friend-item">
+                        <div class="mobile-top-friend-empty">·</div>
+                        <span class="mobile-top-friend-name">-</span>
+                    </div>
+                `);
+            }
+        }
+        
+        return items.join('');
+    }
+
+    // Mobile Friend Button HTML
+    getMobileFriendButtonHTML(userId, status) {
+        switch(status) {
+            case 'friends':
+                return `
+                    <button class="mobile-profile-btn mobile-profile-btn-secondary" onclick="window.App.showFriendOptions('${userId}')">
+                        <span>🤝</span> Friends
+                    </button>
+                `;
+            case 'pending_sent':
+                return `
+                    <button class="mobile-profile-btn mobile-profile-btn-secondary" disabled>
+                        <span>⏳</span> Pending
+                    </button>
+                `;
+            case 'pending_received':
+                return `
+                    <button class="mobile-profile-btn mobile-profile-btn-primary" onclick="window.App.acceptFriendRequestFromProfile('${userId}')">
+                        <span>✓</span> Accept
+                    </button>
+                `;
+            default:
+                return `
+                    <button class="mobile-profile-btn mobile-profile-btn-primary" onclick="window.App.sendFriendRequest('${userId}')">
+                        <span>+</span> Add Friend
+                    </button>
+                `;
+        }
     }
 
     async toggleVibeLike(userId) {
