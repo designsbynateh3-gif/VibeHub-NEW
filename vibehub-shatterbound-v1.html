@@ -381,6 +381,14 @@ html,body{width:100%;height:100%;background:var(--bg);color:var(--text);font-fam
 #ctx-tooltip.show{opacity:1}
 #ctx-tooltip .ctx-key{display:inline-block;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.3);
   border-radius:4px;padding:1px 7px;font-family:monospace;font-weight:bold;margin:0 2px}
+
+/* ── MOBILE CONTROLS ── */
+.mobile-btn{width:60px;height:60px;border-radius:50%;border:2px solid;
+  background:rgba(10,5,20,0.85);color:#fff;font-size:28px;
+  cursor:pointer;transition:all 0.1s;box-shadow:0 0 12px rgba(0,0,0,0.5);
+  font-weight:bold;display:flex;align-items:center;justify-content:center;
+  user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.mobile-btn:active{transform:scale(0.92);box-shadow:0 0 20px currentColor}
 </style>
 </head>
 <body>
@@ -5126,6 +5134,7 @@ function startGameLoop() {
   if(gameLAF)cancelAnimationFrame(gameLAF);
   lastTime=performance.now();
   floorRunning=true;
+  initMobileCtrl();  // Initialize mobile controls when game starts
   gameLAF=requestAnimationFrame(gameLoop);
 }
 
@@ -5592,6 +5601,137 @@ window.addEventListener('DOMContentLoaded',async ()=>{
 
 // ── LOBBY SETUP ───────────────────────────────────────────────────
 document.getElementById('btn-start-run').addEventListener('click',hostStartRun);
+
+// ────────────────────────────────── MOBILE CONTROLS ──────────────────────────────────────
+function initMobileCtrl() {
+  const isTouchDevice = () => (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0));
+  if (!isTouchDevice()) return;  // Skip on desktop
+
+  const ctrlDiv = document.getElementById('mobile-ctrl');
+  const jsZone = document.getElementById('js-zone');
+  const jsThumb = document.querySelector('.js-thumb');
+  const buttons = {
+    attack: document.getElementById('mbtn-attack'),
+    dodge: document.getElementById('mbtn-dodge'),
+    special: document.getElementById('mbtn-special'),
+    interact: document.getElementById('mbtn-interact')
+  };
+
+  // Show mobile controls on touch device
+  ctrlDiv.style.display = 'block';
+
+  // Joystick handling
+  let joystickActive = false;
+  jsZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    joystickActive = true;
+    handleJoystickMove(e);
+  }, { passive: false });
+
+  jsZone.addEventListener('touchmove', handleJoystickMove, { passive: false });
+
+  jsZone.addEventListener('touchend', () => {
+    joystickActive = false;
+    jsThumb.style.left = '45px';
+    jsThumb.style.top = '45px';
+    // Clear movement keys
+    KEYS['w'] = KEYS['a'] = KEYS['s'] = KEYS['d'] = false;
+  });
+
+  function handleJoystickMove(e) {
+    e.preventDefault();
+    if (!joystickActive) return;
+    const touch = e.touches[0];
+    const rect = jsZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+
+    const dx = touch.clientX - cx;
+    const dy = touch.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const max = 45;  // max thumb distance from center
+
+    // Update thumb position
+    if (dist > max) {
+      const angle = Math.atan2(dy, dx);
+      jsThumb.style.left = (45 + Math.cos(angle) * max) + 'px';
+      jsThumb.style.top = (45 + Math.sin(angle) * max) + 'px';
+    } else {
+      jsThumb.style.left = (45 + dx * 0.8) + 'px';
+      jsThumb.style.top = (45 + dy * 0.8) + 'px';
+    }
+
+    // Update movement keys based on angle
+    const angle_deg = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+
+    // Clear all movement keys first
+    KEYS['w'] = KEYS['a'] = KEYS['s'] = KEYS['d'] = false;
+
+    // Set direction based on angle (8 directions)
+    if (angle_deg < 45 || angle_deg >= 315) {
+      KEYS['d'] = true;  // Right
+    } else if (angle_deg < 90) {
+      KEYS['d'] = true; KEYS['s'] = true;  // Right-Down
+    } else if (angle_deg < 135) {
+      KEYS['s'] = true;  // Down
+    } else if (angle_deg < 180) {
+      KEYS['a'] = true; KEYS['s'] = true;  // Left-Down
+    } else if (angle_deg < 225) {
+      KEYS['a'] = true;  // Left
+    } else if (angle_deg < 270) {
+      KEYS['a'] = true; KEYS['w'] = true;  // Left-Up
+    } else if (angle_deg < 315) {
+      KEYS['w'] = true;  // Up
+    } else {
+      KEYS['d'] = true; KEYS['w'] = true;  // Right-Up
+    }
+  }
+
+  // Attack button
+  buttons.attack.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if(isHost) handleAttackKey();
+  }, { passive: false });
+
+  // Dodge button
+  buttons.dodge.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    handleDodge();
+  }, { passive: false });
+
+  // Special button
+  buttons.special.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    handleSpecial();
+  }, { passive: false });
+
+  // Interact button
+  buttons.interact.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const p = GS?.players[me?.id];
+    if (p && p.alive) {
+      KEYS['e'] = true;
+      tryOpenChest(p);
+      setTimeout(() => { KEYS['e'] = false; }, 100);
+    }
+  }, { passive: false });
+}
 </script>
+
+<!-- ────────────────────────────────── MOBILE CONTROLS ────────────────────────────────────── -->
+<div id="mobile-ctrl" style="display:none; position:fixed; inset:0; z-index:50; user-select:none; pointer-events:none;">
+  <!-- Joystick (bottom-left) -->
+  <div id="js-zone" style="position:absolute; bottom:20px; left:20px; width:140px; height:140px; border-radius:50%; background:rgba(123,47,255,0.15); border:2px solid rgba(123,47,255,0.4); pointer-events:auto;">
+    <div class="js-thumb" style="position:absolute; width:50px; height:50px; border-radius:50%; background:linear-gradient(135deg,#7b2fff,#00d4ff); top:45px; left:45px; box-shadow:0 0 15px rgba(123,47,255,0.6); transition:all 0.05s;"></div>
+  </div>
+  <!-- Buttons (bottom-right) -->
+  <div id="btn-zone" style="position:absolute; bottom:20px; right:20px; display:flex; gap:12px; flex-direction:column; pointer-events:auto;">
+    <button id="mbtn-attack" class="mobile-btn" style="border-color:#ff3355;" title="Attack">⚔️</button>
+    <button id="mbtn-dodge" class="mobile-btn" style="border-color:#00d4ff;" title="Dodge">💨</button>
+    <button id="mbtn-special" class="mobile-btn" style="border-color:#7b2fff;" title="Special">✨</button>
+    <button id="mbtn-interact" class="mobile-btn" style="border-color:#39ff85;" title="Interact">🎁</button>
+  </div>
+</div>
+
 </body>
 </html>
