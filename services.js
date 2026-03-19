@@ -184,6 +184,8 @@ export class AuthService {
 // --- DATA SERVICE (Posts, Communities, Marketplace) ---
 export class DataService {
 
+    get supabase() { return supabaseClient; }
+
     async addPost(postObj) {
         try {
             let mediaUrl = null;

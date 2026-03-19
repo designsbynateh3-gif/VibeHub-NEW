@@ -68,8 +68,8 @@
                     <input type="checkbox" id="admin-toggle">
                     <label for="admin-toggle">I am an Admin</label>
                 </div>
-                <input type="email" id="login-email" class="login-input" placeholder="Email Address" required>
-                <input type="password" id="login-password" class="login-input" placeholder="Password" required>
+                <input type="email" id="login-email" class="login-input" placeholder="Email Address" required onkeydown="if(event.key==='Enter')window.App.handleLogin()">
+                <input type="password" id="login-password" class="login-input" placeholder="Password" required onkeydown="if(event.key==='Enter')window.App.handleLogin()">
                 <button class="login-submit" onclick="window.App.handleLogin()">
                     <span>✨</span> Enter The Pulse
                 </button>
@@ -79,10 +79,10 @@
             </div>
             <!-- Signup Form (hidden by default) -->
             <div id="signup-form-view" style="display:none">
-                <input type="text" id="signup-name" class="login-input" placeholder="Display Name" required>
-                <input type="text" id="signup-username" class="login-input" placeholder="Username (no spaces)" required>
-                <input type="email" id="signup-email" class="login-input" placeholder="Email Address" required>
-                <input type="password" id="signup-password" class="login-input" placeholder="Password (min 6 chars)" required>
+                <input type="text" id="signup-name" class="login-input" placeholder="Display Name" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
+                <input type="text" id="signup-username" class="login-input" placeholder="Username (no spaces)" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
+                <input type="email" id="signup-email" class="login-input" placeholder="Email Address" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
+                <input type="password" id="signup-password" class="login-input" placeholder="Password (min 6 chars)" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
                 <button class="login-submit" onclick="window.App.handleRegister()">
                     <span>🚀</span> Create Identity
                 </button>

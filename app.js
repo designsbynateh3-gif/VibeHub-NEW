@@ -3221,10 +3221,13 @@ class VibeApp {
             return;
         }
 
+        const btn = document.querySelector('#signup-form-view .login-submit');
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Creating...'; }
+
         try {
             this.showToast('Creating your identity... 🚀');
             const result = await this.services.auth.signUp(email, password, name, username);
-            
+
             if (result.user) {
                 // Auto-login after signup
                 try {
@@ -3243,6 +3246,8 @@ class VibeApp {
             }
         } catch (err) {
             this.showToast('Registration failed: ' + err.message);
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = '<span>🚀</span> Create Identity'; }
         }
     }
 
@@ -4728,7 +4733,7 @@ class VibeApp {
             }
             
             // Update profile
-            await this.services.data.updateUserProfile(State.user.id, updates);
+            await this.services.data.updateProfile(State.user.id, updates);
             
             // Update local state
             Object.assign(State.user, updates);
@@ -5101,14 +5106,23 @@ class VibeApp {
             return;
         }
 
+        const btn = document.querySelector('#login-form-view .login-submit');
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Connecting...'; }
+
         try {
-            // FIXED: login() now returns the full profile with role from users table
             const profile = await this.services.auth.login(email, password);
             State.user = profile;
+            // Clear form fields after successful login
+            ['login-email', 'login-password'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
             this.showToast(profile.role === 'admin' ? 'Welcome, Admin! 🎉' : 'Welcome to the Pulse! ✨');
             this.transitionToApp();
         } catch (err) {
             this.showToast('Login failed: ' + err.message);
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = '<span>✨</span> Enter The Pulse'; }
         }
     }
 
@@ -5130,6 +5144,11 @@ class VibeApp {
         const signupView = document.getElementById('signup-form-view');
         if (loginView) loginView.style.display = 'block';
         if (signupView) signupView.style.display = 'none';
+        // Clear login fields
+        ['login-email', 'login-password'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
     }
 
     async handleReaction(postId, type, buttonEl, event) {
