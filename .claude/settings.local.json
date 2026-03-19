@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find 'C:\\\\Users\\\\Nate\\\\Desktop\\\\App Development\\\\VibeHub NEW' -maxdepth 2 -name *.js -not -path */node_modules/* -type f)",
+      "Bash(grep -E \"\\\\.\\(html|js\\)$\")"
+    ]
+  }
+}
