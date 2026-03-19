@@ -3205,11 +3205,13 @@ class VibeApp {
     }
 
     async handleRegister() {
-        const name = document.getElementById('register-name')?.value;
-        const email = document.getElementById('login-email')?.value;
-        const password = document.getElementById('login-password')?.value;
+        // Read from the new signup-specific form fields in index.html
+        const name = document.getElementById('signup-name')?.value?.trim();
+        const username = document.getElementById('signup-username')?.value?.trim().replace(/\s+/g, '');
+        const email = document.getElementById('signup-email')?.value?.trim();
+        const password = document.getElementById('signup-password')?.value;
 
-        if (!name || !email || !password) {
+        if (!name || !username || !email || !password) {
             this.showToast('Please fill in all fields');
             return;
         }
@@ -3220,17 +3222,24 @@ class VibeApp {
         }
 
         try {
-            this.showToast('Creating your identity...');
-            const result = await this.services.auth.signUp(email, password, name);
+            this.showToast('Creating your identity... 🚀');
+            const result = await this.services.auth.signUp(email, password, name, username);
             
             if (result.user) {
                 // Auto-login after signup
-                const profile = await this.services.auth.login(email, password);
-                State.user = profile;
-                this.showToast('Welcome to the Pulse! ✨');
-                this.transitionToApp();
+                try {
+                    const profile = await this.services.auth.login(email, password);
+                    State.user = profile;
+                    this.showToast('Welcome to the Pulse! ✨');
+                    this.transitionToApp();
+                } catch (loginErr) {
+                    // Email confirmation may be required
+                    this.showLoginForm();
+                    this.showToast('Account created! Check your email to confirm, then log in. 📧');
+                }
             } else {
-                this.showToast('Please check your email to confirm!');
+                this.showLoginForm();
+                this.showToast('Account created! Check your email to confirm. 📧');
             }
         } catch (err) {
             this.showToast('Registration failed: ' + err.message);
@@ -5101,6 +5110,26 @@ class VibeApp {
         } catch (err) {
             this.showToast('Login failed: ' + err.message);
         }
+    }
+
+    // --- AUTH FORM TOGGLE ---
+    showSignupForm() {
+        const loginView = document.getElementById('login-form-view');
+        const signupView = document.getElementById('signup-form-view');
+        if (loginView) loginView.style.display = 'none';
+        if (signupView) signupView.style.display = 'block';
+        // Clear fields
+        ['signup-name','signup-username','signup-email','signup-password'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+    }
+
+    showLoginForm() {
+        const loginView = document.getElementById('login-form-view');
+        const signupView = document.getElementById('signup-form-view');
+        if (loginView) loginView.style.display = 'block';
+        if (signupView) signupView.style.display = 'none';
     }
 
     async handleReaction(postId, type, buttonEl, event) {

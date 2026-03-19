@@ -239,6 +239,127 @@ body::after { content:'';position:fixed;inset:0;z-index:9999;pointer-events:none
   font-size:12px;color:#fff;transition:all .2s;box-shadow:0 3px 14px rgba(255,96,0,.22); }
 .gplay:hover { transform:scale(1.18);box-shadow:0 5px 22px rgba(255,96,0,.42); }
 
+/* ── VIBEHUB ORIGINAL card (SHATTERBOUND) ── */
+.gcard.gcard-original {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, rgba(12,4,30,0.95), rgba(20,8,45,0.92));
+  border: 1.5px solid transparent;
+  border-image: linear-gradient(135deg, #7b2fff, #ff6000, #00d4ff, #7b2fff) 1;
+  position: relative;
+  overflow: hidden;
+  padding: 28px 28px 24px;
+}
+.gcard.gcard-original::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  background: linear-gradient(135deg, rgba(123,47,255,0.06), rgba(255,96,0,0.04), rgba(0,212,255,0.06));
+  animation: origShimmer 4s ease-in-out infinite;
+}
+@keyframes origShimmer {
+  0%,100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+.gcard.gcard-original::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: conic-gradient(from 0deg, transparent, rgba(123,47,255,0.08), transparent, rgba(255,96,0,0.06), transparent, rgba(0,212,255,0.08), transparent);
+  animation: origRotate 8s linear infinite;
+  pointer-events: none;
+}
+@keyframes origRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.gcard.gcard-original:hover {
+  border-image: linear-gradient(135deg, #9b5fff, #ff8030, #33e0ff, #9b5fff) 1;
+  transform: translateY(-6px) scale(1.015);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(123,47,255,0.15), 0 0 40px rgba(255,96,0,0.1);
+}
+.gcard-original .gcard-orb {
+  width: 180px;
+  height: 180px;
+  top: -60px;
+  right: -40px;
+  opacity: 0.2;
+}
+.gcard-original .gicon {
+  font-size: 52px;
+  filter: drop-shadow(0 0 16px rgba(123,47,255,0.5)) drop-shadow(0 0 8px rgba(255,96,0,0.3));
+}
+.gcard-original .gtitle {
+  font-size: 30px;
+  letter-spacing: 5px;
+  background: linear-gradient(135deg, #c084fc, #7b2fff, #00d4ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 0 12px rgba(123,47,255,0.4));
+}
+.gcard-original .gdesc {
+  font-size: 13px;
+  color: rgba(232,224,255,0.6);
+  max-width: 600px;
+}
+/* "NEW!!" ribbon */
+.orig-new-tag {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  font-family: 'Bebas Neue', cursive;
+  font-size: 16px;
+  letter-spacing: 3px;
+  color: #fff;
+  background: linear-gradient(135deg, #ff6000, #ff3cac);
+  padding: 5px 14px;
+  border-radius: 20px;
+  animation: newPulse 1.5s ease-in-out infinite;
+  box-shadow: 0 0 20px rgba(255,96,0,0.4);
+  z-index: 2;
+}
+@keyframes newPulse {
+  0%,100% { transform: scale(1); box-shadow: 0 0 20px rgba(255,96,0,0.4); }
+  50% { transform: scale(1.08); box-shadow: 0 0 30px rgba(255,60,172,0.6); }
+}
+/* Original badge */
+.b-orig {
+  color: #c084fc;
+  border-color: rgba(123,47,255,0.5);
+  background: linear-gradient(135deg, rgba(123,47,255,0.15), rgba(0,212,255,0.1));
+  animation: origBadge 2s ease-in-out infinite;
+}
+@keyframes origBadge {
+  0%,100% { color: #c084fc; border-color: rgba(123,47,255,0.5); }
+  33% { color: #ff8c38; border-color: rgba(255,96,0,0.5); }
+  66% { color: #00d4ff; border-color: rgba(0,212,255,0.5); }
+}
+/* Animated sparkle particles on the original card */
+.orig-sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.orig-sparkle {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  animation: sparkleFloat linear infinite;
+}
+@keyframes sparkleFloat {
+  0% { opacity: 0; transform: translateY(100%) scale(0); }
+  20% { opacity: 1; transform: translateY(60%) scale(1); }
+  80% { opacity: 0.6; transform: translateY(10%) scale(0.8); }
+  100% { opacity: 0; transform: translateY(-10%) scale(0); }
+}
+
 /* chat */
 .chat-panel { background:var(--panel);border:1px solid var(--border);border-radius:var(--r);
   overflow:hidden;display:flex;flex-direction:column;height:230px;backdrop-filter:blur(10px); }
@@ -1216,6 +1337,10 @@ const ACTS=[{i:'🎱',t:'<strong>FlowState</strong> won a pool match',tm:'2m'},
   {i:'♟️',t:'Chess tourney starting soon',tm:'12m'},
   {i:'🏆',t:'<strong>MindBender</strong> topped the board',tm:'18m'}];
 const GAMES=[
+  {id:'shatterbound',icon:'⚔️',title:'SHATTERBOUND',badge:'b-orig',bl:'✦ ORIGINAL',
+    desc:'4–6 player co-op dungeon crawler. Bond with Echo Beasts, survive The Fade, conquer the Shatter. A VibeHub original.',
+    players:'1–6 Co-op', live:true, original:true,
+    file:'vibehub-shatterbound-v1.html'},
   {id:'pool', icon:'🎱',title:'8-Ball Pool',   badge:'b-hot', bl:'🔥 Live',  desc:"Run the table or go home. Call your shots. Don't leave anything open.", players:'1v1',  live:true},
   {id:'chess',icon:'♟️',title:'Chess',         badge:'b-hot', bl:'🔥 Live',  desc:'64 squares, infinite outcomes. See further than them.',                players:'1v1',  live:true},
   {id:'check',icon:'🔴',title:'Checkers',      badge:'b-hot', bl:'🔥 Live',  desc:'Deceptively simple. Get kinged and the board flips.',                  players:'1v1',  live:true},
@@ -1302,13 +1427,39 @@ function buildSidebar(){
 function buildGames(){
   const gg=document.getElementById('ggrid');gg.innerHTML='';
   GAMES.forEach(g=>{
-    const c=document.createElement('div');c.className='gcard';
-    const gc=g.id==='pool'||g.id==='c4'?'#ff6000':'#7b2fff';
-    c.innerHTML=`<div class="gcard-orb" style="background:radial-gradient(circle,${gc},transparent);"></div>
+    const c=document.createElement('div');
+    const isOrig=g.original;
+    c.className=isOrig?'gcard gcard-original':'gcard';
+    const gc=g.id==='pool'||g.id==='c4'?'#ff6000':isOrig?'#7b2fff':'#7b2fff';
+    let inner=`<div class="gcard-orb" style="background:radial-gradient(circle,${gc},transparent);"></div>
       <div class="gcard-top"><div class="gicon">${g.icon}</div><div class="gbadge ${g.badge}">${g.bl}</div></div>
       <div class="gtitle">${g.title}</div><div class="gdesc">${g.desc}</div>
       <div class="gfoot"><div class="gmeta">${g.players}</div><button class="gplay">▶</button></div>`;
-    c.addEventListener('click',()=>g.live?startMatchmaking(g):toast(`${g.title} coming soon ⚡`));
+    if(isOrig){
+      inner+=`<div class="orig-new-tag">NEW!!</div>`;
+      // Add sparkle particles
+      inner+=`<div class="orig-sparkles">`;
+      const sparkleColors=['#7b2fff','#ff6000','#00d4ff','#c084fc','#ff3cac','#39ff85'];
+      for(let i=0;i<12;i++){
+        const col=sparkleColors[i%sparkleColors.length];
+        const left=8+Math.random()*84;
+        const dur=3+Math.random()*4;
+        const delay=Math.random()*5;
+        const size=2+Math.random()*2;
+        inner+=`<div class="orig-sparkle" style="left:${left}%;width:${size}px;height:${size}px;background:${col};box-shadow:0 0 6px ${col};animation-duration:${dur}s;animation-delay:${delay}s;"></div>`;
+      }
+      inner+=`</div>`;
+    }
+    c.innerHTML=inner;
+    c.addEventListener('click',()=>{
+      if(!g.live){toast(`${g.title} coming soon ⚡`);return;}
+      if(g.file){
+        // Launch standalone game file (SHATTERBOUND)
+        window.open(g.file,'_blank');
+      } else {
+        startMatchmaking(g);
+      }
+    });
     gg.appendChild(c);
   });
 }

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * VIBEHUB SERVICE LAYER
  * Supabase-powered services for production.
  */
@@ -56,11 +56,11 @@ export class AuthService {
         return profile;
     }
 
-    async signUp(email, password, fullName) {
+    async signUp(email, password, fullName, username = null) {
         const { data, error } = await supabaseClient.auth.signUp({
             email,
             password,
-            options: { data: { full_name: fullName } }
+            options: { data: { full_name: fullName, username: username || email.split('@')[0] } }
         });
         if (error) throw error;
         
@@ -1173,7 +1173,7 @@ export class ChatService {
         try {
             const { data: rooms, error } = await supabaseClient
                 .from('sync_spaces')
-                .select(`*, users (id, username, name)`)
+                .select(`, creator_id:users (id, username, name)`)
                 .order('name');
 
             if (error) throw error;
