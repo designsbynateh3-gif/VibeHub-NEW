@@ -16,6 +16,32 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
 
+// --- VALIDATION HELPERS ---
+export function validateEmail(email) {
+    if (!email || !email.trim()) return { valid: false, error: 'Email is required' };
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    if (!re.test(email.trim())) return { valid: false, error: 'Please enter a valid email address' };
+    return { valid: true, error: null };
+}
+
+export function validateUsername(username) {
+    if (!username || !username.trim()) return { valid: false, error: 'Username is required' };
+    if (username.length < 3) return { valid: false, error: 'Username must be at least 3 characters' };
+    if (username.length > 20) return { valid: false, error: 'Username must be 20 characters or less' };
+    if (!/^[a-zA-Z]/.test(username)) return { valid: false, error: 'Username must start with a letter' };
+    if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(username)) return { valid: false, error: 'Username can only contain letters, numbers, and underscores' };
+    return { valid: true, error: null };
+}
+
+export function validatePassword(password) {
+    if (!password) return { valid: false, error: 'Password is required' };
+    if (password.length < 8) return { valid: false, error: 'Password must be at least 8 characters' };
+    if (!/[A-Z]/.test(password)) return { valid: false, error: 'Password needs at least one uppercase letter' };
+    if (!/[a-z]/.test(password)) return { valid: false, error: 'Password needs at least one lowercase letter' };
+    if (!/[0-9]/.test(password)) return { valid: false, error: 'Password needs at least one number' };
+    return { valid: true, error: null };
+}
+
 // --- AUTH SERVICE ---
 export class AuthService {
     constructor() {
@@ -72,10 +98,28 @@ export class AuthService {
         return data;
     }
 
+    async checkUsernameAvailable(username) {
+        try {
+            const { data } = await supabaseClient
+                .from('users')
+                .select('id')
+                .ilike('username', username)
+                .single();
+            return !data; // true if no row found (available)
+        } catch {
+            return true; // on error, allow and let signup handle duplicates
+        }
+    }
+
     async logout() {
-        await supabaseClient.auth.signOut();
-        this.user = null;
-        localStorage.removeItem('vibehub_user');
+        try {
+            await supabaseClient.auth.signOut();
+        } catch (err) {
+            console.warn('signOut error (forcing local cleanup):', err);
+        } finally {
+            this.user = null;
+            localStorage.removeItem('vibehub_user');
+        }
     }
 
     // FIXED: Now returns the full profile object (including role from users table)

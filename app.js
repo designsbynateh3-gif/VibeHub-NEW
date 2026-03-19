@@ -4,7 +4,7 @@
  * Optimized for Supabase Schema
  */
 
-import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, ProfileService, VibeRoomService, supabaseClient } from './services.js';
+import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, ProfileService, VibeRoomService, supabaseClient, validateEmail, validateUsername, validatePassword } from './services.js';
 import Components from './components.js';
 
 // --- APP STATE ---
@@ -161,7 +161,7 @@ class VibeApp {
         // Check for specific Supabase errors
         if (error?.message?.includes('JWT')) {
             this.showToast('Session expired. Please log in again. 🔑');
-            this.services.auth.logout().then(() => this.transitionToLogin());
+            this.handleLogout();
             return;
         }
 
@@ -477,6 +477,17 @@ class VibeApp {
             }
             if (app) app.classList.add('hidden');
         }, 500);
+
+        // Safety net: force login screen visible if transition stalls
+        setTimeout(() => {
+            const loginEl = document.getElementById('login-screen');
+            if (loginEl && loginEl.style.visibility !== 'visible') {
+                loginEl.style.opacity = '1';
+                loginEl.style.visibility = 'visible';
+            }
+        }, 1200);
+
+        this.resetAuthForms();
     }
 
     transitionToApp() {
@@ -496,6 +507,41 @@ class VibeApp {
             }
             this.navigate('home');
         }, 500);
+
+        // Safety net: force app visible if transition stalls
+        setTimeout(() => {
+            const appEl = document.getElementById('app');
+            if (appEl && appEl.classList.contains('hidden')) {
+                appEl.classList.remove('hidden');
+                appEl.style.opacity = '1';
+                this.navigate('home');
+            }
+        }, 1200);
+    }
+
+    async handleLogout() {
+        await this.services.auth.logout(); // always succeeds (try-catch-finally in service)
+        State.user = null;
+        this.resetAuthForms();
+        this.transitionToLogin();
+    }
+
+    resetAuthForms() {
+        ['login-email', 'login-password', 'signup-name', 'signup-username', 'signup-email', 'signup-password'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        const loginBtn = document.querySelector('#login-form-view .login-submit');
+        if (loginBtn) { loginBtn.disabled = false; loginBtn.innerHTML = '<span>✨</span> Enter The Pulse'; }
+        const signupBtn = document.querySelector('#signup-form-view .login-submit');
+        if (signupBtn) { signupBtn.disabled = false; signupBtn.innerHTML = '<span>🚀</span> Create Identity'; }
+        this._loginInProgress = false;
+        this._registerInProgress = false;
+        // Show login form by default
+        const loginView = document.getElementById('login-form-view');
+        const signupView = document.getElementById('signup-form-view');
+        if (loginView) loginView.style.display = 'block';
+        if (signupView) signupView.style.display = 'none';
     }
 
     openGameHub() {
@@ -2508,7 +2554,7 @@ class VibeApp {
                     <h3>Account</h3>
                     <p class="text-dim">${user?.email || ''}</p>
                     <button class="btn-secondary" style="margin-top:10px"
-                        onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin())">
+                        onclick="window.App.handleLogout()">
                         Logout
                     </button>
                 </div>
@@ -3248,7 +3294,9 @@ class VibeApp {
     }
 
     async handleRegister() {
-        // Read from the new signup-specific form fields in index.html
+        // Rapid-click guard
+        if (this._registerInProgress) return;
+
         const name = document.getElementById('signup-name')?.value?.trim();
         const username = document.getElementById('signup-username')?.value?.trim().replace(/\s+/g, '');
         const email = document.getElementById('signup-email')?.value?.trim();
@@ -3259,15 +3307,45 @@ class VibeApp {
             return;
         }
 
-        if (password.length < 6) {
-            this.showToast('Password must be at least 6 characters');
+        // Network check
+        if (!navigator.onLine) {
+            this.showToast('No internet connection. Please check your network. 📵');
             return;
         }
 
+        // Email validation
+        const emailCheck = validateEmail(email);
+        if (!emailCheck.valid) {
+            this.showToast(emailCheck.error);
+            return;
+        }
+
+        // Username validation
+        const usernameCheck = validateUsername(username);
+        if (!usernameCheck.valid) {
+            this.showToast(usernameCheck.error);
+            return;
+        }
+
+        // Password validation
+        const passwordCheck = validatePassword(password);
+        if (!passwordCheck.valid) {
+            this.showToast(passwordCheck.error);
+            return;
+        }
+
+        this._registerInProgress = true;
         const btn = document.querySelector('#signup-form-view .login-submit');
         if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Creating...'; }
 
         try {
+            // Check username availability
+            const available = await this.services.auth.checkUsernameAvailable(username);
+            if (!available) {
+                this.showToast('Username already taken. Try another.');
+                return;
+            }
+
             this.showToast('Creating your identity... 🚀');
             const result = await this.services.auth.signUp(email, password, name, username);
 
@@ -3279,17 +3357,23 @@ class VibeApp {
                     this.showToast('Welcome to the Pulse! ✨');
                     this.transitionToApp();
                 } catch (loginErr) {
-                    // Email confirmation may be required
+                    // Fallback: if auto-login fails, send user to login form
                     this.showLoginForm();
-                    this.showToast('Account created! Check your email to confirm, then log in. 📧');
+                    this.showToast('Account created! Please log in.');
                 }
             } else {
                 this.showLoginForm();
-                this.showToast('Account created! Check your email to confirm. 📧');
+                this.showToast('Account created! Please log in.');
             }
         } catch (err) {
-            this.showToast('Registration failed: ' + err.message);
+            const msg = err?.message || 'Something went wrong';
+            if (msg.includes('already registered') || msg.includes('already been registered')) {
+                this.showToast('An account with this email already exists. Try logging in.');
+            } else {
+                this.showToast('Registration failed: ' + msg);
+            }
         } finally {
+            this._registerInProgress = false;
             if (btn) { btn.disabled = false; btn.innerHTML = '<span>🚀</span> Create Identity'; }
         }
     }
@@ -5162,7 +5246,10 @@ class VibeApp {
     // --- ACTION HANDLERS ---
 
     async handleLogin() {
-        const email = document.getElementById('login-email')?.value;
+        // Rapid-click guard
+        if (this._loginInProgress) return;
+
+        const email = document.getElementById('login-email')?.value?.trim();
         const password = document.getElementById('login-password')?.value;
 
         if (!email || !password) {
@@ -5170,6 +5257,20 @@ class VibeApp {
             return;
         }
 
+        // Network check
+        if (!navigator.onLine) {
+            this.showToast('No internet connection. Please check your network. 📵');
+            return;
+        }
+
+        // Email format validation
+        const emailCheck = validateEmail(email);
+        if (!emailCheck.valid) {
+            this.showToast(emailCheck.error);
+            return;
+        }
+
+        this._loginInProgress = true;
         const btn = document.querySelector('#login-form-view .login-submit');
         if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Connecting...'; }
 
@@ -5184,8 +5285,14 @@ class VibeApp {
             this.showToast(profile.role === 'admin' ? 'Welcome, Admin! 🎉' : 'Welcome to the Pulse! ✨');
             this.transitionToApp();
         } catch (err) {
-            this.showToast('Login failed: ' + err.message);
+            const msg = err?.message || 'Something went wrong';
+            if (msg.includes('Invalid login')) {
+                this.showToast('Invalid email or password. Please try again.');
+            } else {
+                this.showToast('Login failed: ' + msg);
+            }
         } finally {
+            this._loginInProgress = false;
             if (btn) { btn.disabled = false; btn.innerHTML = '<span>✨</span> Enter The Pulse'; }
         }
     }

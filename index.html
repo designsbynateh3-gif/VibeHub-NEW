@@ -266,7 +266,7 @@
                             <button class="sidebar-link" id="sidebar-admin-link" data-view="admin" onclick="window.App.navigate('admin'); window.App.toggleMobileMenu();" style="display: none;">
                                 <span class="icon">🔑</span> Admin Panel
                             </button>
-                            <button class="sidebar-link logout-link" onclick="window.App.services.auth.logout().then(() => window.App.transitionToLogin());">
+                            <button class="sidebar-link logout-link" onclick="window.App.handleLogout();">
                                 <span class="icon">🚪</span> Logout
                             </button>
                         </div>
