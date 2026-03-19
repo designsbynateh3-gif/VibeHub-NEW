@@ -1,4 +1,4 @@
-﻿/**
+/**
  * VIBEHUB SERVICE LAYER
  * Supabase-powered services for production.
  */
@@ -619,7 +619,7 @@ export class DataService {
                 .from('users')
                 .update(updates)
                 .eq('id', userId)
-                .select('id, username, name, avatar_url, bio, email, role, created_at, verified, banner_url, background_url, music_url, vibe_signals_count, top_eight')
+                .select('*')
                 .single();
 
             if (error) throw error;
@@ -635,7 +635,7 @@ export class DataService {
         try {
             const { data, error } = await supabaseClient
                 .from('users')
-                .select('id, username, name, avatar_url, bio, email, role, created_at, verified, vibe_score, banner_url, background_url, music_url, vibe_signals_count, top_eight')
+                .select('*')
                 .eq('id', userId)
                 .single();
 
@@ -1003,7 +1003,7 @@ export class DataService {
         try {
             const { data: user, error } = await supabaseClient
                 .from('users')
-                .select('id, username, name, bio, avatar_url, banner_url, created_at, posts_count, friends_count')
+                .select('*')
                 .eq('id', userId)
                 .single();
             

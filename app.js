@@ -505,6 +505,10 @@ class VibeApp {
         }, 2000);
     }
 
+    viewProfile(userId) {
+        this.navigate('profile', userId);
+    }
+
     createStars() {
         const starfield = document.getElementById('starfield');
         if (!starfield) return;
@@ -623,7 +627,8 @@ class VibeApp {
     }
 
      navigate(view, data = null) {
-         if (State.currentView === view && window.location.hash === `#${view}`) return;
+         // Allow re-navigating to profile even if already on profile view (for viewing different users)
+         if (State.currentView === view && view !== 'profile') return;
          
          // Add to navigation stack
          State.navStack.push({ view: State.currentView, data: State.viewData });
@@ -790,6 +795,10 @@ class VibeApp {
                     break;
                 }
                 case 'vibematch': {
+                    if (!State.user) {
+                        container.innerHTML = '<div class="error-view"><h2>Please log in to see your vibe matches</h2></div>';
+                        break;
+                    }
                     container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
                     const matches = await this.services.data.getVibeMatches(State.user.id);
                     container.innerHTML = this.getVibeMatchHTML(matches);
@@ -2833,6 +2842,10 @@ class VibeApp {
     }
 
     async acceptFriendRequest(userId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         try {
             await this.services.friends.acceptFriendRequest(State.user.id, userId);
             this.showToast('Friend request accepted! 🤝');
@@ -2843,6 +2856,10 @@ class VibeApp {
     }
 
     async rejectFriendRequest(userId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         try {
             await this.services.friends.rejectFriendRequest(State.user.id, userId);
             this.showToast('Friend request declined');
@@ -2853,6 +2870,10 @@ class VibeApp {
     }
 
     async addFriend(userId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         try {
             await this.services.friends.sendFriendRequest(State.user.id, userId);
             this.showToast('Friend request sent! 📤');
@@ -2862,6 +2883,10 @@ class VibeApp {
     }
 
     showFriendMenu(friendId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         // Show friend options (remove, block, etc)
         if (confirm('Remove this friend?')) {
             this.services.friends.unfriend(State.user.id, friendId)
@@ -2874,6 +2899,8 @@ class VibeApp {
     }
 
     async loadSuggestedUsers() {
+        if (!State.user) return;
+        
         const container = document.getElementById('suggested-users-list');
         if (!container) return;
 
@@ -2936,6 +2963,10 @@ class VibeApp {
     }
 
     async rejectFriend(requestId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         try {
             await this.services.friends.rejectFriendRequest(State.user.id, requestId);
             this.showToast('Request declined.');
@@ -2946,6 +2977,10 @@ class VibeApp {
     }
 
     async unfriend(friendId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         if (!confirm('Remove this connection?')) return;
         try {
             await this.services.friends.unfriend(State.user.id, friendId);
@@ -2957,6 +2992,10 @@ class VibeApp {
     }
 
     async startMessage(friendId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         try {
             const conversationId = await this.services.messaging.startConversation(State.user.id, friendId);
             this.navigate('messages');
@@ -2967,6 +3006,10 @@ class VibeApp {
     }
 
     async sendVibeSignal(toUserId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
         try {
             await this.services.vibeSignals.sendVibeSignal(State.user.id, toUserId);
             this.showToast('⚡ Vibe sent! ✨');
@@ -3192,13 +3235,13 @@ class VibeApp {
         return `
             <div class="login-content glass-panel">
                 <h2>${isLogin ? 'Login' : 'Join'} Vibehub</h2>
-                ${!isLogin ? `<input type="text" id="register-name" class="login-input" placeholder="Display Name">` : ''}
+                ${!isLogin ? `<input type="text" id="signup-name" class="login-input" placeholder="Display Name">` : ''}
                 <div class="login-form">
-                    <input type="email" id="login-email" class="login-input" placeholder="Email Address">
-                    <input type="password" id="login-password" class="login-input" placeholder="Password">
+                    <input type="email" id="${isLogin ? 'login-email' : 'signup-email'}" class="login-input" placeholder="Email Address">
+                    <input type="password" id="${isLogin ? 'login-password' : 'signup-password'}" class="login-input" placeholder="Password">
                     <button class="login-submit" onclick="window.App.handle${isLogin ? 'Login' : 'Register'}()">${isLogin ? 'Enter The Pulse' : 'Create Identity'}</button>
                     <div class="login-footer">
-                        <a href="javascript:void(0)" onclick="event.preventDefault(); window.App?.navigate('${isLogin ? 'register' : 'login'}');">${isLogin ? 'Need an account? Register' : 'Already linked? Login'}</a>
+                        <a href="javascript:void(0)" onclick="event.preventDefault(); ${isLogin ? 'window.App?.showSignupForm()' : 'window.App?.showLoginForm()'};">${isLogin ? 'Need an account? Register' : 'Already linked? Login'}</a>
                     </div>
                 </div>
             </div>`;
@@ -3271,10 +3314,10 @@ class VibeApp {
         
         // Get vibe likes count and check if current user has liked
         const vibeLikesCount = await this.services.profile.getVibeLikesCount(user.id);
-        const hasLikedVibe = !isOwnProfile ? await this.services.profile.hasVibeLiked(State.user.id, user.id) : false;
+        const hasLikedVibe = !isOwnProfile && State.user ? await this.services.profile.hasVibeLiked(State.user.id, user.id) : false;
         
         // Get friendship status for visitor view
-        const friendshipStatus = !isOwnProfile ? await this.services.profile.getFriendshipStatus(State.user.id, user.id) : null;
+        const friendshipStatus = !isOwnProfile && State.user ? await this.services.profile.getFriendshipStatus(State.user.id, user.id) : null;
         
         // Get pinned post if exists
         const pinnedPost = user.pinned_post_id ? await this.services.data.getPostById(user.pinned_post_id) : null;
@@ -3927,6 +3970,11 @@ class VibeApp {
     }
 
     async toggleVibeLike(userId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
+        
         const btn = document.getElementById(`vibe-like-btn-${userId}`);
         if (!btn) return;
         
@@ -4115,6 +4163,11 @@ class VibeApp {
     }
 
     async saveTopEightOrder() {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
+        
         const container = document.getElementById('top-eight-container');
         if (!container) return;
         
@@ -4137,6 +4190,11 @@ class VibeApp {
     }
 
     async removeFromTopEight(friendId) {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
+        
         if (!confirm('Remove this friend from your Top 8?')) return;
         
         try {
@@ -4455,7 +4513,10 @@ class VibeApp {
     showQuickPreview(userId) {
         // Implementation for quick preview modal
         this.services.data.getUserById(userId).then(user => {
-            if (!user) return;
+            if (!user) {
+                this.showToast('User not found');
+                return;
+            }
             
             const modal = document.getElementById('modal-container');
             const content = document.getElementById('modal-content');
@@ -4772,7 +4833,10 @@ class VibeApp {
 
     viewProfile(userId) {
         State.viewingUserId = userId;
-        this.navigate('profile');
+        State.viewData = userId;
+        // Force re-render even if already on profile view
+        State.currentView = 'invalid'; // Reset to force navigate
+        this.navigate('profile', userId);
     }
 
     navigateToOwnProfile() {
@@ -5810,7 +5874,7 @@ class VibeApp {
             if (matchedUsers.length > 0) {
                 html += `<div class="section-title">Users</div>`;
                 html += matchedUsers.map(u => `
-                    <div class="post-card glass-panel" style="display:flex;align-items:center;gap:12px">
+                    <div class="post-card glass-panel" style="display:flex;align-items:center;gap:12px;cursor:pointer" onclick="window.App.navigate('profile', '${u.id}')">
                         <img src="${u.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + u.id}" 
                             style="width:48px;height:48px;border-radius:50%">
                         <div>
