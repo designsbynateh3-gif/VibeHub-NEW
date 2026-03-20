@@ -6076,12 +6076,15 @@ class VibeApp {
 
     async handleDeletePost(postId) {
         if (!confirm('Are you sure you want to delete this post?')) return;
-        const result = await this.services.admin.deletePost(postId);
-        if (!result.error) {
+        
+        try {
+            const result = await this.services.admin.deletePost(postId);
+            console.log('Admin delete result:', result);
             this.showToast('Vibe removed from the Pulse.');
             this.renderView(State.currentView);
-        } else {
-            this.showToast('Delete failed: ' + result.error.message);
+        } catch (error) {
+            console.error('Admin delete post failed:', error);
+            this.showToast('Delete failed: ' + (error.message || 'Unknown error'));
         }
     }
 

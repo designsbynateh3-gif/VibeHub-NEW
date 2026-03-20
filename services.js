@@ -1419,7 +1419,22 @@ export class AdminService {
     }
 
     async deletePost(postId) {
-        return await supabaseClient.from('posts').delete().eq('id', postId);
+        try {
+            const { data, error } = await supabaseClient
+                .from('posts')
+                .delete()
+                .eq('id', postId);
+            
+            if (error) {
+                console.error('Admin delete post error:', error);
+                throw error;
+            }
+            
+            return { success: true, data };
+        } catch (error) {
+            console.error('Admin delete post exception:', error);
+            throw error;
+        }
     }
 }
 
