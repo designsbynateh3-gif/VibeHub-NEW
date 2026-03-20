@@ -10,7 +10,7 @@ import Components from './components.js';
 // --- APP STATE ---
 const State = {
     user: null,
-    currentView: 'home',
+    currentView: 'start',
     posts: [],
     notifications: [],
     syncRooms: [],
@@ -674,7 +674,8 @@ class VibeApp {
 
      navigate(view, data = null) {
          // Allow re-navigating to profile even if already on profile view (for viewing different users)
-         if (State.currentView === view && view !== 'profile') return;
+         // Allow navigation from 'start' state (initial state before first render)
+         if (State.currentView === view && view !== 'profile' && State.currentView !== 'start') return;
          
          // Add to navigation stack
          State.navStack.push({ view: State.currentView, data: State.viewData });
