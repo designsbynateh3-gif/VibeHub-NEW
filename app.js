@@ -862,9 +862,10 @@ class VibeApp {
             console.error('renderView error:', err);
             container.innerHTML = `
                 <div class="error-view">
-                    <h2>Vibe Check Failed</h2>
-                    <p>${err.message}</p>
-                    <button class="btn-primary" onclick="window.App.navigate('home')">Return to Pulse</button>
+                    <h2>Something went wrong</h2>
+                    <p class="text-dim">Could not load this view. Please try again.</p>
+                    <button class="btn-primary" onclick="window.App.renderView('${view}')">Try Again</button>
+                    <button class="btn-secondary" onclick="window.App.navigate('home')">Go to Home</button>
                 </div>`;
         }
     }
@@ -5845,9 +5846,12 @@ class VibeApp {
 
             this.closeModal();
             this.showToast('Vibe broadcast! ✨');
-            this.navigate('home');
+            
+            // Reload the current view to show the new post
+            this.renderView(State.currentView);
         } catch (err) {
-            this.showToast('Post failed: ' + err.message);
+            console.error('Post submission error:', err);
+            this.showToast('Post failed: ' + (err.message || 'Please try again'));
             if (submitBtn) submitBtn.disabled = false;
         }
     }
