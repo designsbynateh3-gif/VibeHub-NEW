@@ -6098,13 +6098,13 @@ class VibeApp {
         const label = this.getReactionLabel(type);
         const color = this.getReactionColor(type);
         
-        // STAGE 1: Full-screen dramatic emoji burst (0-600ms)
+        // STAGE 1: Full-screen dramatic emoji burst (0-900ms)
         this.showStageOneAnimation(emoji, type, color);
         
-        // STAGE 2: Emoji + label float up (starts at 200ms, lasts longer)
+        // STAGE 2: Emoji + label float up (starts at 150ms, smooth overlap)
         setTimeout(() => {
             this.showStageTwoAnimation(emoji, label, type, color, x, y);
-        }, 200); // Reduced from 600ms to 200ms for better responsiveness
+        }, 150);
         
         // Track reaction for energy build effect
         this.trackReactionForEnergyBuild(type);
@@ -6116,9 +6116,14 @@ class VibeApp {
     }
     
     showStageOneAnimation(emoji, type, color) {
+        const label = this.getReactionLabel(type);
         const stageOne = document.createElement('div');
         stageOne.className = `reaction-stage-one ${type}`;
-        stageOne.innerHTML = `<div class="stage-one-emoji">${emoji}</div>`;
+        stageOne.innerHTML = `
+            <div class="stage-one-glow-ring" style="color: ${color}"></div>
+            <div class="stage-one-emoji">${emoji}</div>
+            <div class="stage-one-label" style="color: ${color}">${label}</div>
+        `;
         
         // Apply unique animation based on reaction type
         const animationClass = this.getReactionAnimationClass(type);
@@ -6126,35 +6131,35 @@ class VibeApp {
         
         document.body.appendChild(stageOne);
         
-        // Remove after animation completes
+        // Remove after animation completes (900ms)
         setTimeout(() => {
             stageOne.remove();
-        }, 600);
+        }, 900);
     }
     
     showStageTwoAnimation(emoji, label, type, color, x, y) {
         const stageTwo = document.createElement('div');
         stageTwo.className = `reaction-stage-two ${type}`;
         stageTwo.innerHTML = `
-            <div class="stage-two-content">
+            <div class="stage-two-content" style="color: ${color}">
                 <div class="stage-two-emoji">${emoji}</div>
-                <div class="stage-two-label" style="color: ${color}">${label.toUpperCase()}!</div>
+                <div class="stage-two-label">${label}</div>
             </div>
         `;
         
         // Position near tap location but ensure it's on screen
-        const posX = Math.min(Math.max(x - 60, 20), window.innerWidth - 140);
-        const posY = Math.max(y - 80, 80);
+        const posX = Math.min(Math.max(x - 70, 20), window.innerWidth - 160);
+        const posY = Math.max(y - 90, 100);
         
         stageTwo.style.left = `${posX}px`;
         stageTwo.style.top = `${posY}px`;
         
         document.body.appendChild(stageTwo);
         
-        // Remove after animation (longer duration for Stage 2)
+        // Remove after animation (1100ms)
         setTimeout(() => {
             stageTwo.remove();
-        }, 1200); // Increased from 800ms to 1200ms
+        }, 1100);
     }
     
     getReactionLabel(type) {
