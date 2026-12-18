@@ -2,7 +2,17 @@
   "permissions": {
     "allow": [
       "Bash(find 'C:\\\\Users\\\\Nate\\\\Desktop\\\\App Development\\\\VibeHub NEW' -maxdepth 2 -name *.js -not -path */node_modules/* -type f)",
-      "Bash(grep -E \"\\\\.\\(html|js\\)$\")"
+      "Bash(grep -E \"\\\\.\\(html|js\\)$\")",
+      "Bash(npm run:*)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(where npm:*)",
+      "Read(//c/Program Files/nodejs//**)",
+      "Bash(ls \"/c/Users/Nate/Desktop/App Development/VibeHub NEW/node_modules/.bin/vite\"*)",
+      "Bash(taskkill //F //IM \"node.exe\")",
+      "Bash(node -e \"import\\(''file:///c/Users/Nate/Desktop/App%20Development/VibeHub%20NEW/node_modules/vite/dist/node/index.js''\\).then\\(v => v.loadEnv\\(''development'', process.cwd\\(\\), ''VITE_''\\)\\).then\\(env => console.log\\(''SUPABASE_URL:'', env.VITE_SUPABASE_URL ? ''SET'' : ''MISSING''\\)\\)\")",
+      "Bash(xxd .env)",
+      "Bash(node -e \":*)",
+      "Bash(find '/c/Users/Nate/Desktop/App Development/VibeHub NEW/public' -type f -name *.html)"
     ]
   }
 }

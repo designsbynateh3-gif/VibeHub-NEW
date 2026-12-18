@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -63,33 +63,33 @@
 
         <div class="login-form" id="auth-form-container">
             <!-- Login Form (default) -->
-            <div id="login-form-view">
+            <form id="login-form-view" onsubmit="event.preventDefault(); window.App.handleLogin();">
                 <div class="login-toggle">
                     <input type="checkbox" id="admin-toggle">
                     <label for="admin-toggle">I am an Admin</label>
                 </div>
                 <input type="email" id="login-email" class="login-input" placeholder="Email Address" required onkeydown="if(event.key==='Enter')window.App.handleLogin()">
                 <input type="password" id="login-password" class="login-input" placeholder="Password" required onkeydown="if(event.key==='Enter')window.App.handleLogin()">
-                <button class="login-submit" onclick="window.App.handleLogin()">
+                <button type="submit" class="login-submit">
                     <span>✨</span> Enter The Pulse
                 </button>
                 <div class="login-footer">
                     <a href="javascript:void(0)" onclick="window.App.showSignupForm()">Need an account? Register</a>
                 </div>
-            </div>
+            </form>
             <!-- Signup Form (hidden by default) -->
-            <div id="signup-form-view" style="display:none">
+            <form id="signup-form-view" style="display:none" onsubmit="event.preventDefault(); window.App.handleRegister();">
                 <input type="text" id="signup-name" class="login-input" placeholder="Display Name" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
                 <input type="text" id="signup-username" class="login-input" placeholder="Username (no spaces)" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
                 <input type="email" id="signup-email" class="login-input" placeholder="Email Address" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
                 <input type="password" id="signup-password" class="login-input" placeholder="Password (min 6 chars)" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
-                <button class="login-submit" onclick="window.App.handleRegister()">
+                <button type="submit" class="login-submit">
                     <span>🚀</span> Create Identity
                 </button>
                 <div class="login-footer">
                     <a href="javascript:void(0)" onclick="window.App.showLoginForm()">Already linked? Login</a>
                 </div>
-            </div>
+            </form>
         </div>
     </div>
 </div>
@@ -134,7 +134,7 @@
                 </button>
             </div>
             <!-- Desktop only extra links -->
-            <div class="nav-links desktop-only" style="margin-top:auto">
+            <div class="nav-links desktop-only" style="margin-top:auto; overflow-y:auto; overflow-x:hidden;">
                 <button class="nav-link" data-view="home" title="Home">
                     <span class="icon">🏠</span><span class="label">Home</span>
                 </button>
@@ -155,6 +155,9 @@
                 </button>
                 <button class="nav-link" data-view="vibematch" title="Vibe Match">
                     <span class="icon">⚡</span><span class="label">Vibe Match</span>
+                </button>
+                <button class="nav-link" data-view="applications" title="Applications">
+                    <span class="icon">💻</span><span class="label">Apps</span>
                 </button>
                 <button class="nav-link" data-view="search" title="Search">
                     <span class="icon">🔍</span><span class="label">Search</span>
@@ -247,6 +250,9 @@
                             <button class="sidebar-link" data-view="vibematch" onclick="window.App.navigate('vibematch'); window.App.toggleMobileMenu();">
                                 <span class="icon">⚡</span> Vibe Match
                             </button>
+                            <button class="sidebar-link" data-view="applications" onclick="window.App.navigate('applications'); window.App.toggleMobileMenu();">
+                                <span class="icon">💻</span> Applications
+                            </button>
                         </div>
                     </div>
 
@@ -302,8 +308,6 @@
     </div>
 
     <!-- Scripts -->
-    <script src="services.js?v=2" type="module"></script>
-    <script src="components.js?v=2" type="module"></script>
     <script src="app.js?v=2" type="module"></script>
 </body>
 </html>

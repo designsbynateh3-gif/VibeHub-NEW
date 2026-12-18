@@ -81,13 +81,27 @@ const Components = {
     },
 
     room(r) {
+        let expiryHtml = '';
+        if (r.expires_at) {
+            const expiresAt = new Date(r.expires_at);
+            const now = new Date();
+            const diffMs = expiresAt - now;
+            const diffHours = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60)));
+            const diffMins = Math.max(0, Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60)));
+            expiryHtml = `<span class="room-expiry ${diffHours < 2 ? 'urgent' : ''}">⏳ ${diffHours}h ${diffMins}m left</span>`;
+        }
+        
         return `
             <div class="room-card glass-panel animate-slide-up">
                 <div class="room-status ${r.is_active ? 'online' : ''}"></div>
-                <h3>${r.name || 'Unnamed Room'}</h3>
+                <div class="room-header-info">
+                    <h3>${r.name || 'Unnamed Room'}</h3>
+                    <span class="room-owner">by ${r.owner?.name || r.owner?.username || 'System'}</span>
+                </div>
                 <p>${r.message_count || 0} Interactions</p>
+                ${expiryHtml ? `<div class="room-meta">${expiryHtml}</div>` : ''}
                 <div class="room-avatars">
-                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=${r.id}" class="mini-avatar" alt="">
+                    <img src="${r.owner?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + r.id}" class="mini-avatar" alt="">
                 </div>
                 <button class="btn-primary join-room-btn" onclick="window.App.joinSyncRoom('${r.id}')">Sync In</button>
             </div>`;
@@ -240,6 +254,51 @@ const Components = {
             </div>`;
     },
 
+    messagingView(conversations = []) {
+        return `
+            <div class="messaging-view">
+                <div class="conversations-list glass-panel">
+                    <h3>Conversations</h3>
+                    <div id="conversation-items">
+                        ${conversations.length > 0 
+                            ? conversations.map(conv => this.conversationItem(conv)).join('')
+                            : '<p class="empty-conversations">No conversations yet.</p>'}
+                    </div>
+                </div>
+                <div class="chat-area glass-panel" id="chat-area">
+                    <div class="chat-header">
+                        <h3 id="chat-partner-name">Select a conversation</h3>
+                    </div>
+                    <div class="messages-list" id="messages-list">
+                        <!-- Messages will be loaded here -->
+                        <p class="empty-chat">Start a conversation or select one from the left.</p>
+                    </div>
+                    <div class="message-input-area hidden" id="message-input-area">
+                        <textarea id="message-text" placeholder="Type your message..." rows="1"></textarea>
+                        <button id="send-message-btn" class="btn-primary">Send</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    conversationItem(conv) {
+        // Placeholder for conversation item rendering
+        // Will be expanded to show last message, unread count, participant names, etc.
+        const lastMessageSnippet = conv.last_message ? `: ${conv.last_message.content.substring(0, 30)}...` : '';
+        const participantNames = conv.participants ? conv.participants.map(p => p.username || p.display_name).join(', ') : 'Unknown Participants';
+
+        return `
+            <div class="conversation-item" data-conversation-id="${conv.id}" onclick="window.App.selectConversation('${conv.id}')">
+                <div class="conversation-info">
+                    <span class="conversation-title">${participantNames}</span>
+                    <span class="conversation-snippet">${lastMessageSnippet}</span>
+                </div>
+                ${conv.unread_count ? `<span class="unread-badge">${conv.unread_count}</span>` : ''}
+            </div>
+        `;
+    },
+
     // Comment component with nested replies support
     comment(c, level = 0) {
         const reactions = c.reactions || {};
@@ -308,13 +367,19 @@ const Components = {
                         <textarea id="comment-text" placeholder="Add your response..." rows="2"></textarea>
                         <div class="comment-input-actions">
                             <label class="btn-secondary" style="cursor:pointer;padding:4px 8px;font-size:0.8rem">
-                                🎤 Audio
+                                🎤 Upload
                                 <input type="file" accept="audio/*" id="comment-audio" style="display:none">
                             </label>
+                            <button class="btn-secondary" style="padding:4px 8px;font-size:0.8rem" onclick="window.App.startCommentAudioRecording('${postId}')">
+                                🎤 Record
+                            </button>
                             <label class="btn-secondary" style="cursor:pointer;padding:4px 8px;font-size:0.8rem">
-                                📹 Video
+                                📹 Upload
                                 <input type="file" accept="video/*" id="comment-video" style="display:none">
                             </label>
+                            <button class="btn-secondary" style="padding:4px 8px;font-size:0.8rem" onclick="window.App.startCommentVideoRecording('${postId}')">
+                                📹 Record
+                            </button>
                             <button class="btn-primary" onclick="window.App.submitComment('${postId}')">Respond</button>
                         </div>
                     </div>
@@ -393,7 +458,10 @@ const Components = {
         return `
             <div class="debate-room glass-panel">
                 <div class="debate-header">
-                    <h2 class="debate-title">${debate.title}</h2>
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+                        <h2 class="debate-title">${debate.title}</h2>
+                        ${debate.created_by === window.App?.getCurrentUser?.()?.id ? `<button class="btn-danger btn-small" onclick="window.App.closeDebateRoom('${debate.id}')" title="Close this debate" style="font-size:0.75rem;padding:4px 12px;flex-shrink:0">Close Debate</button>` : ''}
+                    </div>
                     <p class="debate-description">${debate.description || 'Join the debate!'}</p>
                     <div class="debate-stats">
                         <div class="stat-bar">
@@ -431,14 +499,16 @@ const Components = {
             </div>`;
     },
 
-    debateComments(comments, side) {
+    debateComments(comments, side, voteCounts = {}) {
         if (!comments || comments.length === 0) {
             return `<div class="debate-empty"><p>No comments on this side yet. Be the first!</p></div>`;
         }
         
         return `
             <div class="debate-comments-side ${side}">
-                ${comments.map(c => `
+                ${comments.map(c => {
+                    const votes = voteCounts[c.id] || { upvotes: 0, downvotes: 0, score: 0 };
+                    return `
                     <div class="debate-comment">
                         <img src="${c.users?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + c.user_id}" 
                              class="debate-comment-avatar" alt="${c.users?.name || 'User'}">
@@ -448,9 +518,14 @@ const Components = {
                                 <span class="comment-time">${new Date(c.created_at).toLocaleString()}</span>
                             </div>
                             <p class="debate-comment-text">${c.text}</p>
+                            <div class="debate-comment-votes">
+                                <button class="vote-btn upvote" onclick="event.stopPropagation(); window.App.voteDebateComment('${c.id}', 1)" title="Upvote">&#9650;</button>
+                                <span class="vote-score ${votes.score > 0 ? 'positive' : votes.score < 0 ? 'negative' : ''}">${votes.score || 0}</span>
+                                <button class="vote-btn downvote" onclick="event.stopPropagation(); window.App.voteDebateComment('${c.id}', -1)" title="Downvote">&#9660;</button>
+                            </div>
                         </div>
                     </div>
-                `).join('')}
+                `}).join('')}
             </div>`;
     },
 

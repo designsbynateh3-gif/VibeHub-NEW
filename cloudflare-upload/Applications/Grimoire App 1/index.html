@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>The Grimoire of Herbal Science</title>
+<meta name="description" content="A premium herbal grimoire application with deep scientific knowledge, tarot, astrology, and herb mixing.">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Cinzel+Decorative:wght@400;700;900&family=Spectral:ital,wght@0,300;0,400;0,600;1,300;1,400&family=MedievalSharp&display=swap" rel="stylesheet">
+<style id="core-styles">
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+--parchment:#f4e4c1;--parchment-dark:#d4c4a1;--ink:#2c1810;--gold:#c9a84c;--gold-glow:#ffd700;
+--crimson:#8b0000;--forest:#2d4a22;--mystic:#4a0e4e;--midnight:#0d0d1a;--ember:#ff6b35;
+--bone:#e8dcc8;--shadow:rgba(0,0,0,0.6);--page-shadow:rgba(44,24,16,0.3);
+}
+html,body{height:100%;overflow:hidden;font-family:'Spectral',serif;background:var(--midnight);color:var(--ink)}
+#app{width:100%;height:100%;position:relative;perspective:2000px;overflow:hidden}
+
+/* BOOK CONTAINER */
+.page::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: url('parchment.png');
+    background-size: cover;
+    opacity: 0.85; /* Blend with original parchment color */
+    pointer-events: none;
+    z-index: 0;
+    mix-blend-mode: multiply;
+}
+.cover-content {
+    background: url('cover.png');
+    background-size: cover;
+    background-position: center;
+    border-radius: 12px;
+    box-shadow: inset 0 0 100px rgba(0,0,0,0.8);
+    position: relative;
+    overflow: hidden;
+}
+.cover-content::after {
+    content: '';
+    position: absolute;
+    top:0; left:0; width:100%; height:100%;
+    background: rgba(13, 13, 26, 0.6);
+    pointer-events: none;
+    z-index: 1;
+}
+.cover-title, .cover-subtitle, .cover-date, .cover-streak-info, .draw-btn, .cover-sigil {
+    z-index: 2;
+    position: relative;
+    color: var(--gold);
+}
+.cover-title {
+    text-shadow: 2px 2px 10px rgba(0,0,0,0.9), 0 0 20px var(--gold-glow) !important;
+}
+.tarot-back::after { content: none !important; }
+
+.book-container{width:100%;height:100%;position:relative;display:flex;align-items:center;justify-content:center}
+.book{width:96vw;max-width:1200px;height:92vh;position:relative;transform-style:preserve-3d;background:var(--ink);border-radius:4px 16px 16px 4px;box-shadow:0 0 60px rgba(201,168,76,0.3),inset 0 0 30px rgba(0,0,0,0.5)}
+.book-spine{position:absolute;left:0;top:0;width:40px;height:100%;background:linear-gradient(90deg,#1a0f08,#2c1810,#1a0f08);border-radius:4px 0 0 4px;box-shadow:inset -2px 0 8px rgba(0,0,0,0.5);z-index:100}
+.book-spine::after{content:'';position:absolute;top:10%;left:50%;transform:translateX(-50%);width:2px;height:80%;background:linear-gradient(180deg,transparent,var(--gold),transparent)}
+
+/* PAGES */
+.page{position:absolute;top:0;left:40px;width:calc(100% - 40px);height:100%;background:var(--parchment);border-radius:0 14px 14px 0;overflow-y:auto;overflow-x:hidden;transform-origin:left center;backface-visibility:hidden;transition:transform 0.8s cubic-bezier(0.645,0.045,0.355,1),opacity 0.4s,box-shadow 0.8s;padding:40px 50px;scrollbar-width:thin;scrollbar-color:var(--gold) var(--parchment-dark)}
+.page::before{content:'';position:absolute;top:0;left:0;width:100%;height:100%;background:url("data:image/svg+xml,%3Csvg width='100' height='100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.65' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");pointer-events:none;z-index:0}
+.page::after{content:'';position:absolute;top:0;left:0;width:30px;height:100%;background:linear-gradient(90deg,var(--page-shadow),transparent);pointer-events:none;z-index:1}
+.page::-webkit-scrollbar{width:8px}
+.page::-webkit-scrollbar-track{background:var(--parchment-dark);border-radius:4px}
+.page::-webkit-scrollbar-thumb{background:var(--gold);border-radius:4px}
+.page.active{transform:rotateY(0deg);z-index:50;opacity:1}
+.page.turned{transform:rotateY(-160deg);z-index:40;opacity:0;pointer-events:none}
+.page.hidden{transform:rotateY(0deg);z-index:30;opacity:0;pointer-events:none}
+.page.turning-forward{animation:turnForward 1s cubic-bezier(0.645,0.045,0.355,1) forwards}
+.page.turning-backward{animation:turnBackward 1s cubic-bezier(0.645,0.045,0.355,1) forwards}
+@keyframes turnForward{
+0%{transform:rotateY(0deg);box-shadow:-5px 0 15px var(--page-shadow)}
+50%{box-shadow:-15px 0 40px var(--shadow)}
+100%{transform:rotateY(-160deg);box-shadow:0 0 5px var(--page-shadow)}
+}
+@keyframes turnBackward{
+0%{transform:rotateY(-160deg);box-shadow:0 0 5px var(--page-shadow)}
+50%{box-shadow:-15px 0 40px var(--shadow)}
+100%{transform:rotateY(0deg);box-shadow:-5px 0 15px var(--page-shadow)}
+}
+
+/* NAV TABS */
+.nav-tabs{position:absolute;right:-2px;top:50px;display:flex;flex-direction:column;gap:4px;z-index:200}
+.nav-tab{background:linear-gradient(135deg,#2c1810,#1a0f08);color:var(--gold);padding:12px 8px;font-family:'Cinzel',serif;font-size:11px;writing-mode:vertical-rl;text-orientation:mixed;border:1px solid var(--gold);border-right:none;border-radius:8px 0 0 8px;cursor:pointer;transition:all 0.3s;letter-spacing:1px;text-transform:uppercase;min-height:60px;display:flex;align-items:center;justify-content:center}
+.nav-tab:hover{background:linear-gradient(135deg,#3c2820,#2c1810);padding-right:14px;box-shadow:0 0 15px rgba(201,168,76,0.4)}
+.nav-tab.active{background:var(--parchment);color:var(--ink);border-color:var(--gold);box-shadow:inset 0 0 10px var(--page-shadow),0 0 15px rgba(201,168,76,0.3)}
+
+/* PARTICLES */
+.particles{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.particle{position:absolute;border-radius:50%;animation:float linear infinite;opacity:0}
+@keyframes float{0%{opacity:0;transform:translateY(100vh) rotate(0deg)}10%{opacity:1}90%{opacity:1}100%{opacity:0;transform:translateY(-10vh) rotate(720deg)}}
+
+/* PAGE HEADERS */
+.page-title{font-family:'Cinzel Decorative',serif;font-size:2.2em;text-align:center;color:var(--ink);margin-bottom:5px;text-shadow:1px 1px 2px rgba(0,0,0,0.1);position:relative;z-index:2}
+.page-title::after{content:'';display:block;width:200px;height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:10px auto 20px}
+.page-subtitle{font-family:'Spectral',serif;font-style:italic;text-align:center;color:#5a4a3a;font-size:1em;margin-bottom:30px;position:relative;z-index:2}
+
+/* HERB CARDS */
+.herb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px;position:relative;z-index:2}
+.herb-card{background:linear-gradient(145deg,var(--bone),var(--parchment-dark));border:1px solid var(--gold);border-radius:10px;padding:18px;cursor:pointer;transition:all 0.4s;position:relative;overflow:hidden}
+.herb-card:hover{transform:translateY(-4px);box-shadow:0 8px 25px rgba(201,168,76,0.3);border-color:var(--gold-glow)}
+.herb-card::before{content:'';position:absolute;top:-50%;left:-50%;width:200%;height:200%;background:radial-gradient(circle,rgba(201,168,76,0.1),transparent 70%);opacity:0;transition:opacity 0.4s}
+.herb-card:hover::before{opacity:1}
+.herb-name{font-family:'Cinzel',serif;font-size:1.15em;color:var(--ink);font-weight:700}
+.herb-latin{font-style:italic;color:#6a5a4a;font-size:0.85em;margin-bottom:8px}
+.herb-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.herb-tag{background:var(--ink);color:var(--gold);padding:2px 8px;border-radius:12px;font-size:0.7em;font-family:'Cinzel',serif}
+
+/* SEARCH */
+.search-container{position:relative;z-index:2;margin-bottom:25px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.search-input{flex:1;min-width:200px;padding:12px 20px;border:2px solid var(--gold);border-radius:25px;background:var(--bone);font-family:'Spectral',serif;font-size:1em;color:var(--ink);outline:none;transition:all 0.3s}
+.search-input:focus{box-shadow:0 0 15px rgba(201,168,76,0.4);border-color:var(--gold-glow)}
+.filter-btn{padding:8px 16px;border:1px solid var(--gold);border-radius:20px;background:transparent;font-family:'Cinzel',serif;font-size:0.75em;color:var(--ink);cursor:pointer;transition:all 0.3s}
+.filter-btn:hover,.filter-btn.active{background:var(--ink);color:var(--gold)}
+
+/* MODAL */
+.modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:1000;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.active{display:flex}
+.modal{background:var(--parchment);border:2px solid var(--gold);border-radius:16px;width:90%;max-width:700px;max-height:85vh;overflow-y:auto;padding:40px;position:relative;box-shadow:0 0 60px rgba(201,168,76,0.4);animation:modalIn 0.4s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(0.9) rotateX(10deg)}to{opacity:1;transform:scale(1) rotateX(0)}}
+.modal-close{position:absolute;top:15px;right:20px;font-size:1.5em;cursor:pointer;color:var(--ink);background:none;border:none;font-family:'Cinzel',serif;transition:color 0.3s}
+.modal-close:hover{color:var(--crimson)}
+.modal h2{font-family:'Cinzel Decorative',serif;font-size:1.8em;margin-bottom:5px}
+.modal h2::after{content:'';display:block;width:150px;height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:8px 0 15px}
+.modal h3{font-family:'Cinzel',serif;color:var(--crimson);margin:15px 0 8px;font-size:1.1em}
+.modal p,.modal li{font-family:'Spectral',serif;line-height:1.7;margin-bottom:6px}
+.compound-list{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.compound{background:linear-gradient(135deg,var(--forest),#1a3a12);color:var(--gold);padding:4px 12px;border-radius:15px;font-size:0.8em;font-family:'Cinzel',serif}
+
+/* TAROT */
+.tarot-area{display:flex;flex-direction:column;align-items:center;position:relative;z-index:2}
+.tarot-deck{position:relative;width:220px;height:340px;margin:20px auto;perspective:800px;cursor:pointer}
+.tarot-card-inner{width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform 0.8s cubic-bezier(0.175,0.885,0.32,1.275)}
+.tarot-card-inner.flipped{transform:rotateY(180deg)}
+.tarot-face{position:absolute;width:100%;height:100%;backface-visibility:hidden;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-direction:column;padding:20px;text-align:center}
+.tarot-back{background:linear-gradient(135deg,var(--mystic),#2a0a2e);border:3px solid var(--gold);box-shadow:0 0 30px rgba(74,14,78,0.5),inset 0 0 30px rgba(201,168,76,0.1)}
+.tarot-back::after{content:'✦';font-size:4em;color:var(--gold);text-shadow:0 0 20px var(--gold-glow)}
+.tarot-front{background:linear-gradient(145deg,var(--parchment),var(--bone));border:3px solid var(--gold);transform:rotateY(180deg);box-shadow:0 0 30px rgba(201,168,76,0.3)}
+.tarot-front h3{font-family:'Cinzel Decorative',serif;font-size:1.3em;color:var(--mystic);margin-bottom:8px}
+.tarot-front .tarot-symbol{font-size:3em;margin:10px 0}
+.tarot-front p{font-family:'Spectral',serif;font-size:0.9em;line-height:1.5;color:var(--ink)}
+.tarot-remedy{margin-top:20px;padding:20px;background:var(--bone);border:1px solid var(--gold);border-radius:12px;max-width:500px;width:100%}
+.tarot-remedy h4{font-family:'Cinzel',serif;color:var(--forest)}
+.draw-btn{margin:15px auto;padding:14px 40px;background:linear-gradient(135deg,var(--mystic),#2a0a2e);color:var(--gold);border:2px solid var(--gold);border-radius:30px;font-family:'Cinzel',serif;font-size:1em;cursor:pointer;transition:all 0.3s;letter-spacing:2px}
+.draw-btn:hover{box-shadow:0 0 25px rgba(201,168,76,0.5);transform:scale(1.05)}
+
+/* ASTROLOGY */
+.zodiac-wheel{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:15px;position:relative;z-index:2;margin-top:20px}
+.zodiac-card{background:linear-gradient(145deg,rgba(13,13,26,0.9),rgba(74,14,78,0.3));border:1px solid var(--gold);border-radius:12px;padding:20px;text-align:center;cursor:pointer;transition:all 0.4s;color:var(--parchment)}
+.zodiac-card:hover{transform:scale(1.05);box-shadow:0 0 25px rgba(201,168,76,0.4)}
+.zodiac-symbol{font-size:2.5em;margin-bottom:8px}
+.zodiac-name{font-family:'Cinzel',serif;font-size:1em;color:var(--gold)}
+.zodiac-dates{font-size:0.75em;color:var(--parchment-dark);margin-top:4px}
+
+/* MIXING LAB */
+.lab-container{position:relative;z-index:2}
+.cauldron{width:320px;height:320px;margin:10px auto;background:url('cauldron.png') no-repeat center bottom;background-size:contain;position:relative;overflow:hidden;}
+.cauldron-liquid{display:none;} /* Replaced by image */
+.cauldron-bubble{position:absolute;border-radius:50%;background:rgba(201,168,76,0.3);animation:bubble 2s ease-in infinite}
+@keyframes bubble{0%{transform:translateY(0) scale(1);opacity:0.6}100%{transform:translateY(-80px) scale(0.3);opacity:0}}
+.mix-slots{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:15px 0}
+.mix-slot{width:100px;height:100px;border:2px dashed var(--gold);border-radius:12px;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-size:0.7em;color:var(--gold);cursor:pointer;transition:all 0.3s;background:var(--bone);text-align:center;padding:5px}
+.mix-slot.filled{border-style:solid;background:linear-gradient(145deg,var(--bone),var(--parchment-dark))}
+.mix-slot:hover{box-shadow:0 0 15px rgba(201,168,76,0.3)}
+.mix-result{background:var(--bone);border:2px solid var(--gold);border-radius:12px;padding:20px;margin-top:20px;display:none}
+.mix-result.visible{display:block;animation:modalIn 0.4s ease}
+
+/* ACHIEVEMENTS */
+.achievement-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:15px;position:relative;z-index:2}
+.achievement{background:linear-gradient(145deg,var(--bone),var(--parchment-dark));border:2px solid #888;border-radius:12px;padding:20px;text-align:center;transition:all 0.4s;opacity:0.6}
+.achievement.unlocked{border-color:var(--gold);opacity:1;box-shadow:0 0 20px rgba(201,168,76,0.2)}
+.achievement-icon{font-size:2.5em;margin-bottom:8px}
+.achievement-name{font-family:'Cinzel',serif;font-size:0.95em;margin-bottom:4px}
+.achievement-desc{font-family:'Spectral',serif;font-size:0.8em;color:#6a5a4a}
+.streak-display{text-align:center;margin:20px 0;position:relative;z-index:2}
+.streak-number{font-family:'Cinzel Decorative',serif;font-size:4em;color:var(--gold);text-shadow:0 0 20px rgba(201,168,76,0.5)}
+.streak-label{font-family:'Cinzel',serif;color:var(--ink);letter-spacing:3px;text-transform:uppercase}
+.streak-flames{font-size:2em;margin:10px}
+
+/* AFFIRMATIONS */
+.affirmation-card{background:linear-gradient(145deg,rgba(74,14,78,0.1),rgba(201,168,76,0.1));border:2px solid var(--gold);border-radius:16px;padding:40px;text-align:center;max-width:600px;margin:30px auto;position:relative;z-index:2}
+.affirmation-text{font-family:'Spectral',serif;font-size:1.4em;font-style:italic;line-height:1.8;color:var(--ink);margin-bottom:15px}
+.affirmation-herb{font-family:'Cinzel',serif;color:var(--forest);font-size:0.9em}
+.new-affirmation-btn{margin:15px auto;padding:12px 30px;background:linear-gradient(135deg,var(--forest),#1a3a12);color:var(--gold);border:2px solid var(--gold);border-radius:25px;font-family:'Cinzel',serif;cursor:pointer;transition:all 0.3s}
+.new-affirmation-btn:hover{box-shadow:0 0 20px rgba(201,168,76,0.4);transform:scale(1.05)}
+
+/* COVER PAGE */
+.cover-content{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;position:relative;z-index:2;background:radial-gradient(ellipse at center,rgba(201,168,76,0.05),transparent)}
+.cover-title{font-family:'Cinzel Decorative',serif;font-size:3em;color:var(--ink);margin-bottom:10px;text-shadow:2px 2px 4px rgba(0,0,0,0.1);animation:glow 3s ease-in-out infinite alternate}
+@keyframes glow{from{text-shadow:2px 2px 4px rgba(0,0,0,0.1)}to{text-shadow:2px 2px 20px rgba(201,168,76,0.3)}}
+.cover-subtitle{font-family:'MedievalSharp',serif;font-size:1.3em;color:#5a4a3a;margin-bottom:30px;letter-spacing:3px}
+.cover-sigil{font-size:5em;margin:20px 0;animation:spin 20s linear infinite;opacity:0.3}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.cover-date{font-family:'Spectral',serif;font-style:italic;color:#6a5a4a;margin-top:20px}
+.cover-streak-info{margin-top:15px;padding:15px 30px;background:var(--bone);border:1px solid var(--gold);border-radius:12px}
+
+/* RESPONSIVE */
+@media(max-width:768px){
+.book{width:100vw;height:100vh;border-radius:0}
+.book-spine{width:20px}
+.page{left:20px;width:calc(100% - 20px);padding:20px 15px}
+.nav-tab{font-size:9px;padding:8px 5px;min-height:45px}
+.page-title{font-size:1.5em}
+.cover-title{font-size:2em}
+.herb-grid{grid-template-columns:1fr}
+.modal{width:95%;padding:25px 15px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<div class="particles" id="particles"></div>
+<div class="book-container">
+<div class="book">
+<div class="book-spine"></div>
+
+<!-- NAV TABS -->
+<div class="nav-tabs">
+<div class="nav-tab active" data-page="0" id="tab-grimoire">Grimoire</div>
+<div class="nav-tab" data-page="1" id="tab-compendium">Herbs</div>
+<div class="nav-tab" data-page="2" id="tab-lab">Lab</div>
+<div class="nav-tab" data-page="3" id="tab-tarot">Tarot</div>
+<div class="nav-tab" data-page="4" id="tab-astro">Stars</div>
+<div class="nav-tab" data-page="5" id="tab-affirm">Spirit</div>
+<div class="nav-tab" data-page="6" id="tab-achieve">Quests</div>
+</div>
+
+<!-- PAGE 0: COVER -->
+<div class="page active" id="page-0">
+<div class="cover-content">
+<div class="cover-sigil">☾✧☽</div>
+<h1 class="cover-title">The Grimoire of Herbal Science</h1>
+<p class="cover-subtitle">Herbal Wisdom Rooted in Science</p>
+<p class="cover-date" id="cover-date"></p>
+<div class="cover-streak-info">
+<div class="streak-flames" id="cover-flames">🔥</div>
+<p style="font-family:'Cinzel',serif;color:var(--ink)">Daily Streak: <strong id="cover-streak">0</strong> days</p>
+<p style="font-family:'Spectral',serif;font-size:0.85em;color:#6a5a4a;margin-top:5px" id="cover-msg">Welcome, Seeker of Knowledge</p>
+</div>
+<button class="draw-btn" style="margin-top:30px" onclick="goToPage(1)">Open the Grimoire of Herbal Science ✦</button>
+</div>
+</div>
+
+<!-- PAGE 1: HERBAL COMPENDIUM -->
+<div class="page hidden" id="page-1">
+<h1 class="page-title">Herbal Compendium</h1>
+<p class="page-subtitle">Over 200 herbs catalogued with their chemical constituents and pharmacological actions</p>
+<div class="search-container">
+<input type="text" class="search-input" id="herb-search" placeholder="Search herbs by name, compound, or action...">
+<div id="filter-buttons"></div>
+</div>
+<div class="herb-grid" id="herb-grid"></div>
+</div>
+
+<!-- PAGE 2: APOTHECARY LAB -->
+<div class="page hidden" id="page-2">
+<h1 class="page-title">Apothecary Lab</h1>
+<p class="page-subtitle">Combine herbs to discover synergistic blends and check interactions</p>
+<div class="lab-container">
+<div class="cauldron" id="cauldron">
+<div class="cauldron-liquid" id="cauldron-liquid"></div>
+</div>
+<div class="mix-slots" id="mix-slots">
+<div class="mix-slot" data-slot="0" onclick="openMixPicker(0)">+ Add Herb</div>
+<div class="mix-slot" data-slot="1" onclick="openMixPicker(1)">+ Add Herb</div>
+<div class="mix-slot" data-slot="2" onclick="openMixPicker(2)">+ Add Herb</div>
+<div class="mix-slot" data-slot="3" onclick="openMixPicker(3)">+ Add Herb</div>
+<div class="mix-slot" data-slot="4" onclick="openMixPicker(4)">+ Add Herb</div>
+</div>
+<div style="text-align:center">
+<button class="draw-btn" onclick="analyzeBlend()" style="background:linear-gradient(135deg,var(--forest),#1a3a12)">⚗ Analyze Blend</button>
+<button class="new-affirmation-btn" onclick="clearBlend()" style="margin-left:10px">Clear All</button>
+</div>
+<div class="mix-result" id="mix-result"></div>
+</div>
+</div>
+
+<!-- PAGE 3: DAILY TAROT -->
+<div class="page hidden" id="page-3">
+<h1 class="page-title">Daily Tarot</h1>
+<p class="page-subtitle">Draw your daily card and receive an herbal prescription from the cosmos</p>
+<div class="tarot-area">
+<div class="tarot-deck" id="tarot-deck" onclick="drawTarot()">
+<div class="tarot-card-inner" id="tarot-inner">
+<div class="tarot-face tarot-back" style="background-image: url('tarot_back.png'); background-size: cover; background-position: center; border: 2px solid var(--gold);"></div>
+<div class="tarot-face tarot-front" id="tarot-front">
+<div class="tarot-symbol" id="tarot-symbol">★</div>
+<h3 id="tarot-name">The Fool</h3>
+<p id="tarot-meaning">Meaning</p>
+</div>
+</div>
+</div>
+<button class="draw-btn" onclick="drawTarot()">Draw Your Card ✦</button>
+<div class="tarot-remedy" id="tarot-remedy" style="display:none">
+<h4 id="remedy-title">Herbal Remedy</h4>
+<p id="remedy-text"></p>
+<p id="remedy-science" style="margin-top:10px;font-size:0.85em;color:#6a5a4a"></p>
+</div>
+</div>
+</div>
+
+<!-- PAGE 4: ASTROLOGY -->
+<div class="page hidden" id="page-4">
+<h1 class="page-title">Celestial Herbalism</h1>
+<p class="page-subtitle">Planetary correspondences rooted in phytochemistry and chronobiology</p>
+<div class="zodiac-wheel" id="zodiac-wheel"></div>
+<div id="zodiac-detail" style="margin-top:25px;position:relative;z-index:2"></div>
+</div>
+
+<!-- PAGE 5: AFFIRMATIONS -->
+<div class="page hidden" id="page-5">
+<h1 class="page-title">Spirit & Affirmations</h1>
+<p class="page-subtitle">Neuroscience-backed positive affirmations paired with aromatic herbal allies</p>
+<div class="affirmation-card" id="affirmation-card">
+<p class="affirmation-text" id="affirmation-text">"Loading wisdom..."</p>
+<p class="affirmation-herb" id="affirmation-herb"></p>
+</div>
+<div style="text-align:center">
+<button class="new-affirmation-btn" onclick="newAffirmation()">✦ New Affirmation ✦</button>
+</div>
+<div style="max-width:600px;margin:30px auto;position:relative;z-index:2">
+<h3 style="font-family:'Cinzel',serif;text-align:center;margin-bottom:15px">The Neuroscience of Affirmations</h3>
+<p style="font-family:'Spectral',serif;line-height:1.8;color:#4a3a2a;text-align:center;font-size:0.95em">
+Research in self-affirmation theory (Steele, 1988; Cascio et al., 2016) demonstrates that positive self-affirmation activates the ventromedial prefrontal cortex and ventral striatum — brain regions associated with self-related processing and reward. When paired with olfactory stimulation from aromatic herbs, the limbic system creates stronger associative memories, reinforcing neural pathways that support positive self-concept and stress resilience.</p>
+</div>
+</div>
+
+<!-- PAGE 6: ACHIEVEMENTS -->
+<div class="page hidden" id="page-6">
+<h1 class="page-title">Quests & Achievements</h1>
+<p class="page-subtitle">Track your journey through the arcane arts of herbalism</p>
+<div class="streak-display">
+<div class="streak-flames" id="streak-flames">🔥</div>
+<div class="streak-number" id="streak-number">0</div>
+<div class="streak-label">Day Streak</div>
+</div>
+<div class="achievement-grid" id="achievement-grid"></div>
+</div>
+
+</div><!-- /book -->
+</div><!-- /book-container -->
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+<div class="modal" id="modal-content"></div>
+</div>
+</div>
+<script id="herb-data">
+const HERBS=[
+{n:"Ashwagandha",l:"Withania somnifera",f:"Solanaceae",cat:"Adaptogen",c:["Withanolides","Withaferin A","Sitoindosides"],p:"Modulates HPA axis, reduces cortisol via GABAergic activity. Withanolides inhibit NF-κB pathway.",ns:"Enhances BDNF expression, promotes neuroplasticity. Anxiolytic via GABA-A receptor modulation.",u:"Stress, anxiety, cognitive enhancement, thyroid support",s:"Nightshade family—caution with autoimmune thyroid conditions. May potentiate sedatives.",z:"Capricorn",e:"Earth"},
+{n:"Turmeric",l:"Curcuma longa",f:"Zingiberaceae",cat:"Anti-inflammatory",c:["Curcumin","Demethoxycurcumin","Bisdemethoxycurcumin","Turmerone"],p:"Inhibits COX-2, LOX, NF-κB, and TNF-α. Potent antioxidant scavenging ROS.",ns:"Crosses BBB; increases BDNF, modulates serotonin/dopamine. Neuroprotective against amyloid-β.",u:"Inflammation, joint pain, cognitive support, digestive health",s:"May interact with anticoagulants. Bioavailability enhanced 2000% with piperine.",z:"Leo",e:"Fire"},
+{n:"Lavender",l:"Lavandula angustifolia",f:"Lamiaceae",cat:"Nervine",c:["Linalool","Linalyl acetate","Camphor","1,8-Cineole"],p:"Linalool modulates voltage-gated calcium channels, reducing neuronal excitability.",ns:"Activates parasympathetic nervous system. Linalool acts on GABA-A receptors similarly to benzodiazepines without dependency risk.",u:"Anxiety, insomnia, headaches, burns",s:"Generally safe. Essential oil should not be ingested undiluted.",z:"Virgo",e:"Air"},
+{n:"Valerian",l:"Valeriana officinalis",f:"Caprifoliaceae",cat:"Nervine",c:["Valerenic acid","Isovaleric acid","Iridoids","GABA"],p:"Valerenic acid inhibits GABA transaminase, increasing synaptic GABA concentrations.",ns:"Enhances GABAergic transmission. Reduces sleep latency via adenosine receptor modulation.",u:"Insomnia, anxiety, muscle tension",s:"May cause vivid dreams. Do not combine with benzodiazepines or barbiturates.",z:"Pisces",e:"Water"},
+{n:"Echinacea",l:"Echinacea purpurea",f:"Asteraceae",cat:"Immunomodulator",c:["Alkamides","Chicoric acid","Polysaccharides","Glycoproteins"],p:"Alkamides bind CB2 receptors, modulating immune response. Stimulates phagocytosis and NK cell activity.",ns:"Endocannabinoid modulation affects neuroinflammation pathways.",u:"Immune support, cold/flu prevention, wound healing",s:"Contraindicated in autoimmune conditions. Asteraceae allergy possible.",z:"Aries",e:"Fire"},
+{n:"Ginkgo",l:"Ginkgo biloba",f:"Ginkgoaceae",cat:"Nootropic",c:["Ginkgolides","Bilobalide","Quercetin","Kaempferol"],p:"PAF antagonist. Enhances microcirculation and inhibits platelet aggregation.",ns:"Increases cerebral blood flow, enhances cholinergic transmission. Protects against oxidative neuronal damage.",u:"Cognitive decline, tinnitus, peripheral circulation",s:"Risk of bleeding with anticoagulants. Remove ginkgolic acid (allergenic).",z:"Aquarius",e:"Air"},
+{n:"St. John's Wort",l:"Hypericum perforatum",f:"Hypericaceae",cat:"Nervine",c:["Hypericin","Hyperforin","Adhyperforin","Quercetin"],p:"Hyperforin inhibits reuptake of serotonin, dopamine, norepinephrine, GABA, and glutamate.",ns:"Broad monoamine reuptake inhibition — unique multi-target antidepressant mechanism. Upregulates 5-HT receptors.",u:"Mild-moderate depression, seasonal affective disorder, nerve pain",s:"MAJOR drug interactions via CYP3A4/CYP2C9 induction. Photosensitivity risk.",z:"Leo",e:"Fire"},
+{n:"Chamomile",l:"Matricaria chamomilla",f:"Asteraceae",cat:"Nervine",c:["Apigenin","Bisabolol","Chamazulene","Matricin"],p:"Apigenin binds GABA-A benzodiazepine receptors with partial agonist activity.",ns:"Anxiolytic without sedative motor impairment. Reduces cortisol via HPA axis modulation.",u:"Anxiety, insomnia, digestive spasm, skin inflammation",s:"Asteraceae allergy. May enhance anticoagulant effects.",z:"Cancer",e:"Water"},
+{n:"Peppermint",l:"Mentha Ã— piperita",f:"Lamiaceae",cat:"Digestive",c:["Menthol","Menthone","Menthyl acetate","Rosmarinic acid"],p:"Menthol activates TRPM8 cold receptors and blocks voltage-gated calcium channels in smooth muscle.",ns:"TRPM8 activation produces analgesic effects. Rosmarinic acid is a potent antioxidant.",u:"IBS, headache, nausea, congestion",s:"May worsen GERD. Do not apply to face of infants (menthol risk).",z:"Gemini",e:"Air"},
+{n:"Ginger",l:"Zingiber officinale",f:"Zingiberaceae",cat:"Digestive",c:["Gingerols","Shogaols","Zingerone","Paradols"],p:"6-Gingerol inhibits COX-1/2 and 5-LOX. Prokinetic via 5-HT3 receptor antagonism.",ns:"Anti-emetic via vagal afferent modulation. Shogaols activate TRPV1 nociceptors.",u:"Nausea, motion sickness, inflammation, digestion",s:"May increase bleeding risk with anticoagulants at high doses.",z:"Aries",e:"Fire"},
+{n:"Rhodiola",l:"Rhodiola rosea",f:"Crassulaceae",cat:"Adaptogen",c:["Salidroside","Rosavin","Tyrosol","Rhodionin"],p:"Modulates cortisol release. Salidroside activates AMPK pathway, enhancing cellular energy.",ns:"Inhibits MAO-A/B, increasing dopamine and serotonin. Enhances stress-induced HSP70.",u:"Fatigue, stress resilience, cognitive performance, altitude sickness",s:"May cause insomnia if taken late. Caution with SSRIs.",z:"Capricorn",e:"Earth"},
+{n:"Holy Basil",l:"Ocimum tenuiflorum",f:"Lamiaceae",cat:"Adaptogen",c:["Eugenol","Rosmarinic acid","Ursolic acid","Ocimumosides"],p:"COX-2 inhibition via eugenol. Normalizes cortisol and blood glucose.",ns:"Modulates dopamine and serotonin metabolism. Ursolic acid enhances BDNF.",u:"Stress, blood sugar regulation, respiratory infections",s:"May have anti-fertility effects. Caution with anticoagulants.",z:"Sagittarius",e:"Fire"},
+{n:"Milk Thistle",l:"Silybum marianum",f:"Asteraceae",cat:"Hepatoprotective",c:["Silymarin","Silibinin","Silydianin","Silychristin"],p:"Stabilizes hepatocyte membranes. Stimulates ribosomal RNA polymerase for liver regeneration.",ns:"Antioxidant protection of neural tissue. Silymarin reduces neuroinflammation.",u:"Liver protection, detoxification, hangover support",s:"Generally very safe. Minor GI upset possible.",z:"Virgo",e:"Earth"},
+{n:"Passionflower",l:"Passiflora incarnata",f:"Passifloraceae",cat:"Nervine",c:["Chrysin","Vitexin","Isovitexin","Harmine"],p:"Chrysin binds GABA-A receptors. MAO-inhibiting β-carbolines (harmine, harmaline).",ns:"Enhances GABAergic inhibition. Reduces glutamate excitotoxicity.",u:"Anxiety, insomnia, ADHD symptoms, nerve pain",s:"MAO interaction risk—avoid with antidepressants. May potentiate sedatives.",z:"Pisces",e:"Water"},
+{n:"Lion's Mane",l:"Hericium erinaceus",f:"Hericiaceae",cat:"Nootropic",c:["Hericenones","Erinacines","Beta-glucans","Ergothioneine"],p:"Erinacines stimulate NGF synthesis—one of few known exogenous NGF inducers.",ns:"Promotes myelination and neuroregeneration. Enhances hippocampal neurogenesis.",u:"Cognitive enhancement, nerve repair, depression, gut health",s:"Very safe. Rare allergic reactions in mushroom-sensitive individuals.",z:"Aquarius",e:"Air"},
+{n:"Reishi",l:"Ganoderma lucidum",f:"Ganodermataceae",cat:"Adaptogen",c:["Ganoderic acids","Beta-glucans","Triterpenes","Polysaccharides"],p:"Beta-glucans activate dendritic cells and macrophages. Triterpenes inhibit histamine release.",ns:"Reduces neuroinflammation. Ganoderic acid modulates GABAergic signaling for calming effect.",u:"Immune modulation, sleep quality, stress, longevity",s:"May interact with anticoagulants and immunosuppressants.",z:"Pisces",e:"Water"},
+{n:"Bacopa",l:"Bacopa monnieri",f:"Plantaginaceae",cat:"Nootropic",c:["Bacosides A/B","Bacopasaponins","Hersaponin","Apigenin"],p:"Bacosides enhance kinase activity and neuronal synthesis. Antioxidant in hippocampus.",ns:"Enhances serotonin (5-HT3A receptor modulation), acetylcholine. Improves dendritic branching.",u:"Memory enhancement, ADHD, anxiety, epilepsy",s:"May cause GI upset. Effects take 8-12 weeks. Thyroid stimulation possible.",z:"Gemini",e:"Air"},
+{n:"Black Cohosh",l:"Actaea racemosa",f:"Ranunculaceae",cat:"Hormonal",c:["Triterpene glycosides","Actein","Cimicifugoside","Formononetin"],p:"Selective estrogen receptor modulator (SERM). Binds μ-opioid and serotonin receptors.",ns:"Serotonergic activity in hypothalamus helps regulate thermoregulation.",u:"Menopause symptoms, PMS, uterine health",s:"Rare hepatotoxicity—monitor liver function. Not for use during pregnancy.",z:"Scorpio",e:"Water"},
+{n:"Elderberry",l:"Sambucus nigra",f:"Adoxaceae",cat:"Immunomodulator",c:["Anthocyanins","Quercetin","Rutin","Sambucol"],p:"Flavonoids bind hemagglutinin spikes on viruses, blocking host cell entry.",ns:"Anthocyanins cross BBB providing neuroprotective antioxidant effects.",u:"Cold/flu treatment, immune support, antioxidant",s:"Raw berries contain cyanogenic glycosides—must be cooked. Avoid with immunosuppressants.",z:"Sagittarius",e:"Fire"},
+{n:"Nettle",l:"Urtica dioica",f:"Urticaceae",cat:"Nutritive",c:["Chlorophyll","Quercetin","Beta-sitosterol","Scopoletin","Minerals"],p:"Inhibits 5-LOX, COX-1/2. Beta-sitosterol blocks 5-alpha reductase and aromatase.",ns:"Rich mineral profile supports neurotransmitter cofactor production.",u:"Allergies, BPH, arthritis, iron deficiency, kidney support",s:"May lower blood pressure. Interaction with diabetes and blood pressure medications.",z:"Aries",e:"Fire"},
+{n:"Dandelion",l:"Taraxacum officinale",f:"Asteraceae",cat:"Digestive",c:["Taraxacin","Inulin","Sesquiterpene lactones","Luteolin"],p:"Bitter principles stimulate bile production. Inulin acts as prebiotic for gut microbiome.",ns:"Gut-brain axis modulation via prebiotic effects on microbiome composition.",u:"Liver support, digestion, mild diuretic, blood sugar",s:"Asteraceae allergy. Diuretic effect—maintain hydration.",z:"Taurus",e:"Earth"},
+{n:"Lemon Balm",l:"Melissa officinalis",f:"Lamiaceae",cat:"Nervine",c:["Rosmarinic acid","Citronellal","Eugenol","Luteolin"],p:"Inhibits GABA transaminase (increases GABA). Rosmarinic acid scavenges ROS.",ns:"Modulates muscarinic and nicotinic acetylcholine receptors, improving mood and cognition.",u:"Anxiety, insomnia, herpes simplex, cognitive support",s:"May interfere with thyroid medications. Mild sedative potential.",z:"Cancer",e:"Water"},
+{n:"Saw Palmetto",l:"Serenoa repens",f:"Arecaceae",cat:"Hormonal",c:["Fatty acids","Beta-sitosterol","Phytosterols","Flavonoids"],p:"Inhibits 5-alpha-reductase types I and II, reducing DHT conversion.",ns:"Indirect CNS effects via hormonal modulation.",u:"BPH, hair loss, hormonal balance",s:"May interact with hormone therapies. GI upset possible.",z:"Scorpio",e:"Water"},
+{n:"Hawthorn",l:"Crataegus monogyna",f:"Rosaceae",cat:"Cardiovascular",c:["Oligomeric proanthocyanidins","Vitexin","Hyperoside","Quercetin"],p:"Inhibits PDE-3, enhancing cardiac contractility. Vasodilation via NO pathway.",ns:"Improves cerebral circulation. Flavonoids protect against ischemia-reperfusion injury.",u:"Heart failure support, hypertension, anxiety-related heart symptoms",s:"May potentiate cardiac glycosides and antihypertensives.",z:"Leo",e:"Fire"},
+{n:"Skullcap",l:"Scutellaria lateriflora",f:"Lamiaceae",cat:"Nervine",c:["Baicalin","Baicalein","Scutellarein","Wogonin"],p:"Baicalein binds GABA-A receptors at benzodiazepine site. Inhibits NF-κB.",ns:"Anxiolytic via GABAergic modulation without cognitive impairment. Neuroprotective flavonoids.",u:"Anxiety, nervous tension, seizure support, insomnia",s:"Ensure source authenticity (adulteration with germander reported). Hepatotoxicity from adulterants.",z:"Libra",e:"Air"},
+{n:"Astragalus",l:"Astragalus membranaceus",f:"Fabaceae",cat:"Immunomodulator",c:["Astragaloside IV","Cycloastragenol","Polysaccharides","Saponins"],p:"Activates telomerase via cycloastragenol. Enhances T-cell and NK cell activity.",ns:"Astragaloside IV protects neurons from ischemic damage. Anti-neuroinflammatory.",u:"Immune deficiency, fatigue, longevity, cardiovascular support",s:"Avoid in acute infections. May interact with immunosuppressants.",z:"Sagittarius",e:"Fire"},
+{n:"Feverfew",l:"Tanacetum parthenium",f:"Asteraceae",cat:"Anti-inflammatory",c:["Parthenolide","Tanetin","Sesquiterpene lactones"],p:"Parthenolide inhibits NF-κB and reduces prostaglandin E2 synthesis.",ns:"Prevents CGRP release from trigeminal neurons—mechanism for migraine prevention.",u:"Migraine prevention, arthritis, fever",s:"Contraindicated in pregnancy. Mouth ulcers from fresh leaf chewing.",z:"Aries",e:"Fire"},
+{n:"Kava",l:"Piper methysticum",f:"Piperaceae",cat:"Nervine",c:["Kavain","Dihydrokavain","Methysticin","Yangonin"],p:"Kavalactones modulate GABA-A, sodium, and calcium channels.",ns:"Anxiolytic without cognitive impairment. Enhances limbic system GABA binding.",u:"Anxiety, social phobia, insomnia, muscle tension",s:"Hepatotoxicity risk—avoid with liver conditions and alcohol. Regulated in some countries.",z:"Libra",e:"Water"},
+{n:"Rosemary",l:"Rosmarinus officinalis",f:"Lamiaceae",cat:"Nootropic",c:["1,8-Cineole","Carnosic acid","Rosmarinic acid","Camphor"],p:"Carnosic acid activates Nrf2 antioxidant pathway. Inhibits AChE.",ns:"1,8-Cineole improves cognitive speed. Aroma enhances prospective memory via olfactory-hippocampal pathways.",u:"Memory, circulation, digestion, hair growth",s:"Avoid large internal doses during pregnancy. May trigger seizures in susceptible individuals.",z:"Leo",e:"Fire"},
+{n:"Schisandra",l:"Schisandra chinensis",f:"Schisandraceae",cat:"Adaptogen",c:["Schisandrin B","Gomisins","Lignans","Organic acids"],p:"Hepatoprotective lignans induce phase I/II detox enzymes. Adaptogenic via HPA modulation.",ns:"Enhances cognitive accuracy under stress. Schisandrin B protects mitochondrial electron transport chain.",u:"Liver protection, mental performance, endurance, stress",s:"May interact with CYP3A4 substrates. Mild GI upset.",z:"Capricorn",e:"Earth"},
+{n:"Oregano",l:"Origanum vulgare",f:"Lamiaceae",cat:"Antimicrobial",c:["Carvacrol","Thymol","Rosmarinic acid","Terpinen-4-ol"],p:"Carvacrol disrupts bacterial cell membranes. Thymol inhibits biofilm formation.",ns:"Carvacrol modulates dopaminergic and serotonergic activity. TRPV3 agonist.",u:"Infections, gut dysbiosis, respiratory illness, antifungal",s:"Essential oil must be diluted. May inhibit iron absorption.",z:"Aries",e:"Fire"},
+{n:"Marshmallow",l:"Althaea officinalis",f:"Malvaceae",cat:"Demulcent",c:["Mucilage polysaccharides","Flavonoids","Scopoletin","Pectin"],p:"Mucilage forms protective film over mucous membranes, reducing irritation and promoting healing.",ns:"Vagus nerve soothing via gut mucosal coating—indirect calming effect.",u:"Sore throat, cough, GERD, UTI, gut lining repair",s:"May slow absorption of other medications—space 2 hours apart.",z:"Cancer",e:"Water"},
+{n:"Yarrow",l:"Achillea millefolium",f:"Asteraceae",cat:"Styptic",c:["Achillein","Azulene","Chamazulene","Flavonoids"],p:"Achillein is hemostatic—promotes coagulation. Azulene is anti-inflammatory.",ns:"Mild anxiolytic properties via flavonoid content.",u:"Wound healing, bleeding, fever, digestive cramps",s:"Asteraceae allergy. Avoid in pregnancy (emmenagogue). May interact with anticoagulants.",z:"Taurus",e:"Earth"},
+{n:"Thyme",l:"Thymus vulgaris",f:"Lamiaceae",cat:"Antimicrobial",c:["Thymol","Carvacrol","Linalool","Rosmarinic acid"],p:"Thymol increases membrane permeability in pathogens. Potent antioxidant.",ns:"Rosmarinic acid protects neurons from oxidative stress.",u:"Bronchitis, cough, antimicrobial, gut health",s:"Essential oil toxic undiluted. Safe as culinary herb.",z:"Taurus",e:"Earth"},
+{n:"Dong Quai",l:"Angelica sinensis",f:"Apiaceae",cat:"Hormonal",c:["Ligustilide","Ferulic acid","Angelica polysaccharides"],p:"Ferulic acid is antioxidant and anti-platelet. Ligustilide relaxes smooth muscle.",ns:"Ferulic acid crosses BBB—neuroprotective against Aβ toxicity.",u:"Menstrual regulation, anemia, circulation, menopausal symptoms",s:"Photodermatitis risk. Avoid with anticoagulants and during pregnancy.",z:"Libra",e:"Water"},
+{n:"Saffron",l:"Crocus sativus",f:"Iridaceae",cat:"Nootropic",c:["Crocin","Safranal","Crocetin","Picrocrocin"],p:"Crocin inhibits amyloid-β aggregation. Safranal modulates GABA and serotonin.",ns:"Antidepressant comparable to fluoxetine in mild-moderate depression. Enhances dopamine and serotonin reuptake inhibition.",u:"Depression, anxiety, PMS, macular degeneration, memory",s:"High doses (>5g) toxic. Avoid in pregnancy (oxytocic). Expensive—beware adulteration.",z:"Leo",e:"Fire"},
+{n:"Clove",l:"Syzygium aromaticum",f:"Myrtaceae",cat:"Analgesic",c:["Eugenol","Eugenyl acetate","Beta-caryophyllene","Oleanolic acid"],p:"Eugenol blocks voltage-gated sodium channels—local anesthetic effect. COX-2 inhibitor.",ns:"Beta-caryophyllene is a CB2 agonist—anti-inflammatory without psychoactive effects.",u:"Dental pain, infections, digestive support, antioxidant",s:"Eugenol hepatotoxic in excess. May interact with anticoagulants.",z:"Scorpio",e:"Fire"},
+{n:"Cinnamon",l:"Cinnamomum verum",f:"Lauraceae",cat:"Metabolic",c:["Cinnamaldehyde","Eugenol","Proanthocyanidins","Coumarin"],p:"Improves insulin sensitivity via GLUT4 translocation. Cinnamaldehyde is antimicrobial.",ns:"Cinnamaldehyde activates TRPA1 channels. May reduce neuroinflammation.",u:"Blood sugar regulation, circulation, antimicrobial, warming",s:"Cassia cinnamon high in coumarin (hepatotoxic). Ceylon preferred. Avoid large doses in pregnancy.",z:"Sagittarius",e:"Fire"},
+{n:"Calendula",l:"Calendula officinalis",f:"Asteraceae",cat:"Vulnerary",c:["Triterpenoids","Faradiol","Lutein","Quercetin"],p:"Faradiol esters have potent anti-inflammatory activity. Stimulates fibroblast proliferation.",ns:"Lutein protects retinal neurons from oxidative damage.",u:"Wound healing, skin conditions, eye health, lymphatic support",s:"Asteraceae allergy. Avoid internal use during pregnancy.",z:"Cancer",e:"Fire"},
+{n:"Licorice",l:"Glycyrrhiza glabra",f:"Fabaceae",cat:"Adaptogen",c:["Glycyrrhizin","Glabridin","Liquiritin","Isoliquiritigenin"],p:"Inhibits 11-beta-HSD2, prolonging cortisol half-life. Expectorant and antiviral.",ns:"Isoliquiritigenin is a GABA-A receptor positive allosteric modulator. Glabridin is neuroprotective.",u:"Adrenal fatigue, cough, ulcers, viral infections",s:"Glycyrrhizin causes pseudoaldosteronism (hypertension, hypokalemia) at high doses. DGL form is safer.",z:"Libra",e:"Water"},
+{n:"Mullein",l:"Verbascum thapsus",f:"Scrophulariaceae",cat:"Respiratory",c:["Saponins","Mucilage","Verbascosides","Aucubin"],p:"Saponins act as expectorant. Mucilage soothes irritated respiratory mucosa.",ns:"Minimal direct CNS effects. Indirect benefits via improved oxygenation.",u:"Cough, bronchitis, ear infections, respiratory congestion",s:"Strain infusions well (leaf hairs can irritate). Generally very safe.",z:"Taurus",e:"Earth"},
+{n:"Sage",l:"Salvia officinalis",f:"Lamiaceae",cat:"Nootropic",c:["Thujone","1,8-Cineole","Rosmarinic acid","Carnosic acid"],p:"Inhibits AChE and BChE, increasing acetylcholine availability. Strong antioxidant.",ns:"Improves memory consolidation and attention. Mood enhancement via cholinergic modulation.",u:"Memory, sore throat, menopause symptoms, excessive sweating",s:"Thujone is neurotoxic at high doses—avoid prolonged large doses. Contraindicated in epilepsy.",z:"Gemini",e:"Air"},
+{n:"Boswellia",l:"Boswellia serrata",f:"Burseraceae",cat:"Anti-inflammatory",c:["AKBA","Boswellic acids","Incensole acetate","Tirucallic acids"],p:"AKBA selectively inhibits 5-LOX (leukotriene synthesis) without affecting COX—fewer GI side effects than NSAIDs.",ns:"Incensole acetate activates TRPV3 channels—anxiolytic and antidepressant properties.",u:"Arthritis, asthma, IBD, brain inflammation",s:"Generally safe. Rare GI discomfort. May interact with anti-inflammatories.",z:"Sagittarius",e:"Fire"},
+{n:"Cat's Claw",l:"Uncaria tomentosa",f:"Rubiaceae",cat:"Immunomodulator",c:["Pentacyclic oxindole alkaloids","Quinovic acid glycosides","Proanthocyanidins"],p:"Modulates NF-κB. Alkaloids enhance phagocytosis and stimulate immune cell proliferation.",ns:"Anti-inflammatory effects protect against neurodegeneration. DNA repair enhancement.",u:"Immune support, arthritis, Lyme disease support, gut health",s:"Avoid with immunosuppressants and before surgery. Not for pregnant/nursing women.",z:"Scorpio",e:"Water"}
+];
+const HERBS2=[
+{n:"Maca",l:"Lepidium meyenii",f:"Brassicaceae",cat:"Adaptogen",c:["Macamides","Macaenes","Glucosinolates"],p:"Macamides inhibit FAAH, modulating endocannabinoid tone.",ns:"Enhances energy and libido via hypothalamic-pituitary axis modulation without altering hormones directly.",u:"Energy, libido, fertility, hormonal balance",s:"Brassicaceae—caution with thyroid conditions (goitrogens).",z:"Aries",e:"Fire"},
+{n:"Moringa",l:"Moringa oleifera",f:"Moringaceae",cat:"Nutritive",c:["Isothiocyanates","Quercetin","Chlorogenic acid","Zeatin"],p:"Isothiocyanates activate Nrf2 antioxidant pathway. Anti-hyperglycemic.",ns:"Quercetin crosses BBB, neuroprotective. Rich in tryptophan (serotonin precursor).",u:"Nutrition, blood sugar, inflammation, lactation",s:"May lower blood pressure and blood sugar. Avoid root bark (toxic alkaloid).",z:"Taurus",e:"Earth"},
+{n:"Chaga",l:"Inonotus obliquus",f:"Hymenochaetaceae",cat:"Immunomodulator",c:["Betulinic acid","Melanin","Beta-glucans","Superoxide dismutase"],p:"Highest ORAC value of any natural substance. Betulinic acid induces apoptosis in abnormal cells.",ns:"Melanin scavenges free radicals in neural tissue. SOD protects mitochondria.",u:"Immune support, antioxidant, anti-aging, gut health",s:"Oxalate content—caution with kidney issues. May interact with anticoagulants.",z:"Capricorn",e:"Earth"},
+{n:"Cordyceps",l:"Cordyceps militaris",f:"Cordycipitaceae",cat:"Adaptogen",c:["Cordycepin","Adenosine","Beta-glucans","Ergosterol"],p:"Cordycepin (3'-deoxyadenosine) modulates adenosine receptors. Increases ATP production.",ns:"Adenosine receptor modulation affects sleep-wake cycle and neuronal excitability.",u:"Athletic performance, energy, respiratory health, libido",s:"May interact with anticoagulants and immunosuppressants.",z:"Leo",e:"Fire"},
+{n:"Turkey Tail",l:"Trametes versicolor",f:"Polyporaceae",cat:"Immunomodulator",c:["PSK (Polysaccharide K)","PSP","Beta-glucans","Ergosterol"],p:"PSK is an approved adjunctive cancer therapy in Japan. Activates T-cells, NK cells, macrophages.",ns:"Gut microbiome modulation via prebiotic polysaccharides affects brain via gut-brain axis.",u:"Immune support, cancer adjunct, gut health",s:"Generally very safe. May interact with immunosuppressants.",z:"Virgo",e:"Earth"},
+{n:"Gotu Kola",l:"Centella asiatica",f:"Apiaceae",cat:"Nootropic",c:["Asiaticoside","Madecassoside","Asiatic acid","Madecassic acid"],p:"Stimulates collagen synthesis. Triterpenes enhance microcirculation.",ns:"Increases GABA levels and dendrite growth. Enhances cognitive function and reduces anxiety.",u:"Cognition, wound healing, varicose veins, anxiety",s:"Hepatotoxicity in rare cases with prolonged use. May increase cholesterol.",z:"Virgo",e:"Earth"},
+{n:"Tribulus",l:"Tribulus terrestris",f:"Zygophyllaceae",cat:"Hormonal",c:["Protodioscin","Steroidal saponins","Flavonoids"],p:"Protodioscin may enhance androgen receptor density. Increases NO production.",ns:"Indirect effects on mood via hormonal optimization.",u:"Libido, athletic performance, urinary health",s:"Generally safe. May interact with diabetes and blood pressure medications.",z:"Aries",e:"Fire"},
+{n:"Black Seed",l:"Nigella sativa",f:"Ranunculaceae",cat:"Immunomodulator",c:["Thymoquinone","Thymohydroquinone","Thymol","Nigellone"],p:"Thymoquinone inhibits NF-κB, COX-2, 5-LOX. Strong antioxidant and anti-inflammatory.",ns:"Neuroprotective via anti-excitotoxic and antioxidant mechanisms. GABA modulation.",u:"Immune modulation, allergies, diabetes, inflammation",s:"May potentiate anticoagulants. Avoid large doses in pregnancy.",z:"Scorpio",e:"Water"},
+{n:"Plantain",l:"Plantago major",f:"Plantaginaceae",cat:"Vulnerary",c:["Aucubin","Allantoin","Mucilage","Tannins"],p:"Aucubin has anti-inflammatory and hepatoprotective activity. Allantoin stimulates cell proliferation.",ns:"Minimal direct CNS effects. Supports healing indirectly.",u:"Wound healing, insect bites, respiratory congestion, UTI",s:"Generally very safe. Possible plantain allergy.",z:"Taurus",e:"Earth"},
+{n:"Oat Straw",l:"Avena sativa",f:"Poaceae",cat:"Nervine",c:["Avenanthramides","Beta-glucans","Saponins","Flavonoids"],p:"Avenanthramides inhibit NF-κB and reduce inflammatory cytokines.",ns:"Inhibits MAO-B and PDE4, increasing dopamine and cAMP. Improves cerebral vasodilation.",u:"Nervous exhaustion, cognitive support, skin health",s:"Gluten-sensitive individuals may react. Generally very safe.",z:"Gemini",e:"Air"},
+{n:"Wormwood",l:"Artemisia absinthium",f:"Asteraceae",cat:"Antiparasitic",c:["Thujone","Absinthin","Artemisinin","Chamazulene"],p:"Artemisinin-related compounds disrupt parasite mitochondria via iron-dependent free radicals.",ns:"Thujone is a GABA-A antagonist—neurotoxic at high doses. Low doses mildly stimulating.",u:"Parasites, digestive bitters, SIBO, fever",s:"NEUROTOXIC at high doses (thujone). Short-term use only. Avoid in pregnancy and seizure disorders.",z:"Scorpio",e:"Fire"},
+{n:"Elecampane",l:"Inula helenium",f:"Asteraceae",cat:"Respiratory",c:["Alantolactone","Isoalantolactone","Inulin","Thymol derivatives"],p:"Sesquiterpene lactones have antimicrobial and expectorant properties.",ns:"Limited CNS activity. Respiratory improvement supports cognitive function via oxygenation.",u:"Chronic cough, bronchitis, digestive tonic, antimicrobial",s:"Asteraceae allergy. May cause contact dermatitis. Avoid in pregnancy.",z:"Sagittarius",e:"Fire"},
+{n:"Gentian",l:"Gentiana lutea",f:"Gentianaceae",cat:"Digestive",c:["Amarogentin","Gentiopicroside","Swertiamarin"],p:"Most bitter naturally occurring compound (amarogentin). Stimulates gastric acid via bitter taste receptors.",ns:"Bitter taste receptor (T2R) activation triggers vagus nerve cascades affecting gut-brain signaling.",u:"Digestive weakness, appetite loss, bloating, liver support",s:"Contraindicated in gastric ulcers. May lower blood pressure.",z:"Taurus",e:"Earth"},
+{n:"Motherwort",l:"Leonurus cardiaca",f:"Lamiaceae",cat:"Nervine",c:["Leonurine","Stachydrine","Iridoids","Flavonoids"],p:"Leonurine has uterotonic and mild vasodilatory effects. Antiarrhythmic properties.",ns:"Mild anxiolytic via GABAergic modulation. Reduces heart rate variability associated with anxiety.",u:"Anxiety with palpitations, menstrual regulation, heart support",s:"Uterotonic—strictly avoid in pregnancy. May potentiate anticoagulants.",z:"Leo",e:"Fire"},
+{n:"Wild Yam",l:"Dioscorea villosa",f:"Dioscoreaceae",cat:"Hormonal",c:["Diosgenin","Dioscin","Steroidal saponins"],p:"Diosgenin is a precursor for pharmaceutical progesterone synthesis (but NOT converted in the body).",ns:"Antispasmodic effects via smooth muscle relaxation.",u:"Menstrual cramps, menopausal support, digestive spasm",s:"Does NOT convert to progesterone in vivo despite marketing claims. Safe as antispasmodic.",z:"Libra",e:"Water"},
+{n:"Uva Ursi",l:"Arctostaphylos uva-ursi",f:"Ericaceae",cat:"Urinary",c:["Arbutin","Hydroquinone","Ursolic acid","Tannins"],p:"Arbutin converts to hydroquinone in alkaline urine—antimicrobial against E. coli.",ns:"Minimal CNS effects.",u:"Urinary tract infections, cystitis, kidney support",s:"Short-term use only (hydroquinone hepatotoxicity). Requires alkaline urine. Avoid in pregnancy.",z:"Scorpio",e:"Water"},
+{n:"Blue Vervain",l:"Verbena hastata",f:"Verbenaceae",cat:"Nervine",c:["Verbenalin","Hastatoside","Aucubin","Flavonoids"],p:"Iridoid glycosides have mild parasympathomimetic effects.",ns:"Calming via parasympathetic activation. Traditional nervine for type-A personalities.",u:"Tension, insomnia, depression, liver support",s:"Emetic at high doses. Avoid in pregnancy (uterotonic).",z:"Pisces",e:"Water"},
+{n:"Cardamom",l:"Elettaria cardamomum",f:"Zingiberaceae",cat:"Digestive",c:["1,8-Cineole","α-Terpinyl acetate","Linalool","Limonene"],p:"Carminative—relaxes GI smooth muscle. 1,8-Cineole is anti-inflammatory.",ns:"Aromatic compounds stimulate olfactory system, reducing nausea via brainstem nuclei.",u:"Digestion, nausea, bad breath, respiratory support",s:"Generally very safe. Gallstone patients should use cautiously.",z:"Gemini",e:"Air"},
+{n:"Fenugreek",l:"Trigonella foenum-graecum",f:"Fabaceae",cat:"Metabolic",c:["4-Hydroxyisoleucine","Diosgenin","Galactomannan","Trigonelline"],p:"4-Hydroxyisoleucine stimulates insulin secretion. Galactomannan slows glucose absorption.",ns:"Trigonelline protects against neurodegeneration and improves memory in animal models.",u:"Blood sugar, lactation, testosterone support, digestion",s:"May cause maple syrup odor in sweat/urine. Uterotonic—avoid in pregnancy.",z:"Taurus",e:"Earth"},
+{n:"Hops",l:"Humulus lupulus",f:"Cannabaceae",cat:"Nervine",c:["2-Methyl-3-buten-2-ol","Xanthohumol","Humulone","Lupulone"],p:"2-Methyl-3-buten-2-ol modulates GABA-A receptors. Xanthohumol is anti-estrogenic and antioxidant.",ns:"Potent sedative—synergistic with valerian for sleep. Melatonin-like circadian effects.",u:"Insomnia, anxiety, menopause hot flashes, appetite",s:"Estrogenic—avoid with hormone-sensitive conditions. May worsen depression.",z:"Pisces",e:"Water"},
+{n:"Juniper",l:"Juniperus communis",f:"Cupressaceae",cat:"Urinary",c:["Alpha-pinene","Terpinen-4-ol","Sabinene","Myrcene"],p:"Terpinen-4-ol increases glomerular filtration rate (diuretic). Antimicrobial.",ns:"Alpha-pinene is a bronchodilator and also inhibits AChE at low concentrations.",u:"UTI, edema, joint pain, digestive support",s:"Nephrotoxic with prolonged use. Strictly avoid in kidney disease and pregnancy.",z:"Aries",e:"Fire"},
+{n:"Slippery Elm",l:"Ulmus rubra",f:"Ulmaceae",cat:"Demulcent",c:["Mucilage","Tannins","Phytosterols","Calcium oxalate"],p:"Mucilage coats and soothes GI tract lining, stimulating mucus secretion.",ns:"Vagus nerve soothing via gut barrier support.",u:"GERD, IBS, sore throat, gut lining repair",s:"May slow drug absorption. Source sustainably (overharvested species).",z:"Cancer",e:"Water"},
+{n:"White Willow",l:"Salix alba",f:"Salicaceae",cat:"Analgesic",c:["Salicin","Flavonoids","Tannins","Polyphenols"],p:"Salicin converts to salicylic acid in gut (aspirin precursor). Inhibits COX-1/2 with less GI irritation.",ns:"Analgesic and anti-inflammatory with slower onset but longer duration than aspirin.",u:"Pain, fever, headache, inflammation",s:"Aspirin allergy crossover. Avoid with anticoagulants. Not for children (Reye's syndrome risk).",z:"Libra",e:"Air"},
+{n:"Vitex",l:"Vitex agnus-castus",f:"Lamiaceae",cat:"Hormonal",c:["Agnuside","Casticin","Rotundifuran","Flavonoids"],p:"Dopaminergic—binds D2 receptors in pituitary, reducing prolactin. Balances FSH/LH ratio.",ns:"D2 receptor agonism affects mood via dopaminergic reward pathways.",u:"PMS, amenorrhea, infertility support, acne",s:"May interfere with hormonal contraceptives and dopamine medications.",z:"Virgo",e:"Earth"},
+{n:"Olive Leaf",l:"Olea europaea",f:"Oleaceae",cat:"Antimicrobial",c:["Oleuropein","Hydroxytyrosol","Elenolic acid","Verbascoside"],p:"Oleuropein disrupts viral assembly and bacterial cell walls. Potent antioxidant.",ns:"Hydroxytyrosol crosses BBB—one of the most potent dietary antioxidants known.",u:"Infections, cardiovascular health, blood pressure, antioxidant",s:"May cause Herxheimer reaction (die-off symptoms). May lower blood pressure.",z:"Virgo",e:"Earth"},
+{n:"Lemongrass",l:"Cymbopogon citratus",f:"Poaceae",cat:"Digestive",c:["Citral","Myrcene","Geraniol","Limonene"],p:"Citral has potent antimicrobial and antifungal activity. Myrcene is analgesic.",ns:"Citral enhances GABAergic transmission in animal models.",u:"Digestion, anxiety, fever, antimicrobial, insect repellent",s:"May cause skin sensitization topically. Generally safe as tea.",z:"Gemini",e:"Air"},
+{n:"Cayenne",l:"Capsicum annuum",f:"Solanaceae",cat:"Circulatory",c:["Capsaicin","Dihydrocapsaicin","Carotenoids","Vitamin C"],p:"Capsaicin activates TRPV1 receptors, triggering substance P depletion—analgesic.",ns:"TRPV1 desensitization reduces chronic pain signaling. Releases endorphins via nociceptor activation.",u:"Pain, circulation, digestion, metabolism, sinus congestion",s:"GI irritation if not accustomed. Wash hands after handling. Avoid in GI ulcers.",z:"Aries",e:"Fire"},
+{n:"Burdock",l:"Arctium lappa",f:"Asteraceae",cat:"Alterative",c:["Inulin","Arctigenin","Chlorogenic acid","Polyacetylenes"],p:"Arctigenin inhibits NF-κB and STAT3. Inulin is prebiotic for beneficial bacteria.",ns:"Gut-brain axis support via microbiome modulation.",u:"Skin conditions, liver detox, blood purification, prebiotic",s:"Asteraceae allergy. May lower blood sugar. Adulteration with belladonna reported historically.",z:"Taurus",e:"Earth"},
+{n:"Goldenseal",l:"Hydrastis canadensis",f:"Ranunculaceae",cat:"Antimicrobial",c:["Berberine","Hydrastine","Canadine","Chlorogenic acid"],p:"Berberine activates AMPK, inhibits bacterial FtsZ (division), and reduces biofilm formation.",ns:"Berberine inhibits MAO-A—mild antidepressant mechanism. Modulates gut microbiome-brain signaling.",u:"Infections, digestive support, immune, gum disease",s:"Avoid in pregnancy (uterotonic). Avoid prolonged use. Endangered—use cultivated sources only.",z:"Scorpio",e:"Earth"},
+{n:"Devil's Claw",l:"Harpagophytum procumbens",f:"Pedaliaceae",cat:"Anti-inflammatory",c:["Harpagoside","Harpagide","Procumbide","Acteoside"],p:"Harpagoside inhibits COX-2 and iNOS. Reduces TNF-α and IL-6.",ns:"Anti-inflammatory without significant CNS depression.",u:"Arthritis, back pain, tendonitis, appetite stimulation",s:"Avoid with anticoagulants and antacids. Contraindicated in gastric ulcers.",z:"Capricorn",e:"Earth"},
+{n:"Cramp Bark",l:"Viburnum opulus",f:"Adoxaceae",cat:"Antispasmodic",c:["Scopoletin","Viopudial","Hydroquinones","Tannins"],p:"Scopoletin relaxes smooth muscle via calcium channel modulation.",ns:"Peripheral antispasmodic. Minimal direct CNS activity.",u:"Menstrual cramps, muscle spasm, IBS, miscarriage prevention",s:"Generally safe. May interact with blood pressure medications.",z:"Cancer",e:"Water"},
+{n:"Oregano Grape Root",l:"Berberis aquifolium",f:"Berberidaceae",cat:"Antimicrobial",c:["Berberine","Berbamine","Oxyacanthine","Tannins"],p:"Same berberine mechanism as goldenseal. Enhances bile secretion.",ns:"Berberine's AMPK activation mimics some effects of exercise on brain metabolism.",u:"Skin conditions, digestive support, infections",s:"Avoid in pregnancy. May interact with CYP substrates.",z:"Virgo",e:"Earth"},
+{n:"Fennel",l:"Foeniculum vulgare",f:"Apiaceae",cat:"Digestive",c:["Anethole","Fenchone","Estragole","Flavonoids"],p:"Anethole has estrogenic activity and antispasmodic effects on smooth muscle.",ns:"Anethole modulates dopamine receptor binding. Mild phytoestrogenic effects.",u:"Bloating, colic, lactation, menopausal symptoms",s:"Avoid at high doses in pregnancy (estrogenic). Estragole is a potential carcinogen at high doses.",z:"Gemini",e:"Air"},
+{n:"Mugwort",l:"Artemisia vulgaris",f:"Asteraceae",cat:"Nervine",c:["Thujone","Cineol","Linalool","Camphor"],p:"Bitter tonic stimulating digestive secretions. Mild emmenagogue.",ns:"Traditionally used for lucid dreaming—possibly via thujone's GABA-A antagonist properties at low doses.",u:"Digestion, menstrual regulation, vivid dreams, moxibustion",s:"Contains thujone—use cautiously. Strongly avoid in pregnancy.",z:"Pisces",e:"Water"},
+{n:"Red Clover",l:"Trifolium pratense",f:"Fabaceae",cat:"Hormonal",c:["Isoflavones","Biochanin A","Formononetin","Genistein"],p:"Isoflavones act as weak estrogen receptor agonists (preferentially ER-β).",ns:"Isoflavones may protect against cognitive decline via estrogenic neuroprotection.",u:"Menopause, skin health, cholesterol, bone density",s:"Avoid with hormone-sensitive conditions. May interact with blood thinners.",z:"Libra",e:"Air"},
+{n:"Arnica",l:"Arnica montana",f:"Asteraceae",cat:"Anti-inflammatory",c:["Helenalin","Sesquiterpene lactones","Thymol","Flavonoids"],p:"Helenalin inhibits NF-κB p65 subunit—potent anti-inflammatory mechanism.",ns:"TOPICAL USE ONLY for neural applications. Helenalin is cardiotoxic internally.",u:"Bruises, sprains, muscle pain (TOPICAL ONLY), post-surgical swelling",s:"TOXIC if ingested internally. External use only. Avoid on broken skin. Some homeopathic preparations are diluted enough for internal use.",z:"Aries",e:"Fire"},
+{n:"Berberine",l:"Berberis vulgaris",f:"Berberidaceae",cat:"Metabolic",c:["Berberine","Jatrorrhizine","Palmatine","Columbamine"],p:"AMPK activator mimicking metformin. Reduces PCSK9, lowering LDL cholesterol.",ns:"Crosses BBB. Inhibits MAO-A and MAO-B. Modulates gut microbiome signaling to brain.",u:"Blood sugar, cholesterol, gut infections, PCOS",s:"May cause GI cramping at high doses. Interacts with many CYP substrates.",z:"Scorpio",e:"Earth"},
+{n:"Angelica",l:"Angelica archangelica",f:"Apiaceae",cat:"Digestive",c:["Angelicin","Imperatorin","Osthol","Coumarins"],p:"Furanocoumarins modulate CYP enzymes. Bitter principles stimulate digestion.",ns:"Osthol enhances hippocampal neurogenesis and is neuroprotective in animal models.",u:"Digestive complaints, circulation, anxiety, joint pain",s:"Photosensitivity from furanocoumarins. Avoid in pregnancy. Anticoagulant interaction.",z:"Cancer",e:"Water"},
+{n:"Pine Bark",l:"Pinus pinaster",f:"Pinaceae",cat:"Circulatory",c:["Proanthocyanidins","Catechins","Taxifolin","Procyanidins"],p:"Potent antioxidant—recycles vitamins C and E. Enhances NO production for vasodilation.",ns:"Crosses BBB. Improves attention and cognitive function. Reduces ADHD symptoms in clinical trials.",u:"Circulation, cognitive function, skin health, ADHD",s:"Generally very safe. May interact with immunosuppressants.",z:"Aquarius",e:"Air"},
+{n:"Damiana",l:"Turnera diffusa",f:"Passifloraceae",cat:"Nervine",c:["Apigenin","Gonzalitosin","Arbutin","Tannins"],p:"Aromatase inhibition may modestly increase testosterone bioavailability.",ns:"Apigenin is a GABA-A agonist and mild anxiolytic. Enhances NO synthesis for circulation.",u:"Libido, mild depression, anxiety, energy",s:"Generally safe. Avoid in pregnancy. May interact with diabetes medications.",z:"Scorpio",e:"Fire"},
+{n:"Astaxanthin",l:"Haematococcus pluvialis",f:"Haematococcaceae",cat:"Antioxidant",c:["Astaxanthin","Lutein","Zeaxanthin","β-Carotene"],p:"6000x stronger antioxidant than vitamin C. Unique ability to span cell membrane bilayer.",ns:"Crosses BBB. Protects retinal and cortical neurons. Reduces neuroinflammation and oxidative stress.",u:"Eye health, skin protection, brain health, endurance",s:"Very safe. May cause orange discoloration of skin at very high doses.",z:"Leo",e:"Fire"},
+{n:"Horsetail",l:"Equisetum arvense",f:"Equisetaceae",cat:"Nutritive",c:["Silica","Flavonoids","Saponins","Phenolic acids"],p:"Highest plant source of bioavailable silica—essential for collagen and connective tissue.",ns:"Silica supports myelin sheath integrity indirectly.",u:"Hair/nail/bone health, kidney support, wound healing",s:"Contains thiaminase—avoid prolonged use without B1 supplementation. Avoid with kidney disease.",z:"Capricorn",e:"Earth"},
+{n:"Bee Balm",l:"Monarda didyma",f:"Lamiaceae",cat:"Antimicrobial",c:["Thymol","Carvacrol","Linalool","Geraniol"],p:"Similar antimicrobial profile to oregano. Thymol disrupts microbial membranes.",ns:"Aromatic compounds have mild calming effects via olfactory pathway.",u:"Sore throat, digestive support, cold/flu, insect bites",s:"Generally safe. May cause skin sensitivity topically.",z:"Gemini",e:"Air"},
+{n:"Yerba Mate",l:"Ilex paraguariensis",f:"Aquifoliaceae",cat:"Stimulant",c:["Caffeine","Theobromine","Chlorogenic acid","Saponins"],p:"Xanthine alkaloids inhibit adenosine receptors and phosphodiesterase.",ns:"Caffeine + theobromine combination provides sustained alertness with less jitteriness than coffee. Chlorogenic acid is neuroprotective.",u:"Energy, focus, weight management, antioxidant",s:"Caffeine content. Hot consumption linked to esophageal cancer risk—temperature, not the herb.",z:"Leo",e:"Fire"},
+{n:"Raspberry Leaf",l:"Rubus idaeus",f:"Rosaceae",cat:"Uterine tonic",c:["Fragarine","Tannins","Ellagic acid","Flavonoids"],p:"Fragarine tones uterine smooth muscle. Ellagic acid is antioxidant and anti-mutagenic.",ns:"Minimal direct CNS activity.",u:"Pregnancy preparation, menstrual support, diarrhea, sore throat",s:"Avoid in first trimester (traditional use in third trimester only). Generally safe.",z:"Cancer",e:"Water"},
+{n:"Chrysanthemum",l:"Chrysanthemum morifolium",f:"Asteraceae",cat:"Cooling",c:["Luteolin","Apigenin","Chrysanthemin","Acacetin"],p:"Luteolin inhibits NF-κB, COX-2, and iNOS. Potent anti-inflammatory flavonoid.",ns:"Luteolin crosses BBB—neuroprotective against microglial activation and neuroinflammation.",u:"Eye strain, headaches, hypertension, detoxification",s:"Asteraceae allergy. Generally very safe as tea.",z:"Libra",e:"Air"},
+{n:"Marshmallow Root",l:"Althaea officinalis",f:"Malvaceae",cat:"Demulcent",c:["Mucilage","Flavonoids","Coumarins","Phenolic acids"],p:"High mucilage content forms protective gel over epithelial surfaces. Prebiotic.",ns:"Soothes vagus nerve endings in the gut, promoting parasympathetic tone.",u:"GERD, cough, UTI, leaky gut, skin inflammation",s:"Space 2+ hours from medications. Generally very safe.",z:"Cancer",e:"Water"}
+];
+HERBS.push(...HERBS2);
+const HERBS3=[
+{n:"Coltsfoot",l:"Tussilago farfara",f:"Asteraceae",cat:"Respiratory",c:["Tussilagone","Mucilage","Senkirkine","Flavonoids"],p:"Tussilagone is antitussive. Mucilage soothes respiratory mucosa.",ns:"Minimal CNS effects.",u:"Cough, bronchitis, asthma support",s:"Contains pyrrolizidine alkaloids (hepatotoxic)—use PA-free extracts only. Short-term use.",z:"Taurus",e:"Earth"},
+{n:"Wood Betony",l:"Stachys officinalis",f:"Lamiaceae",cat:"Nervine",c:["Stachydrine","Betaine","Rosmarinic acid","Tannins"],p:"Stachydrine is hypotensive. Rosmarinic acid is antioxidant.",ns:"Traditional cephalic (head) herb—reduces nervous headaches and tension held in the head.",u:"Headaches, anxiety, digestion, nervous system support",s:"Avoid in pregnancy. Generally safe.",z:"Pisces",e:"Water"},
+{n:"Eleuthero",l:"Eleutherococcus senticosus",f:"Araliaceae",cat:"Adaptogen",c:["Eleutherosides B/E","Syringin","Chlorogenic acid"],p:"Eleutherosides modulate stress mediators. Enhances immune surveillance.",ns:"Improves stress tolerance and cognitive performance under fatigue without stimulant effects.",u:"Stress, endurance, immune support, cognitive stamina",s:"Generally safe. May interact with digoxin (lab test interference).",z:"Capricorn",e:"Earth"},
+{n:"Horehound",l:"Marrubium vulgare",f:"Lamiaceae",cat:"Respiratory",c:["Marrubiin","Diterpenes","Flavonoids","Tannins"],p:"Marrubiin stimulates bile secretion and acts as expectorant.",ns:"Bitter principles activate vagal pathways for cough reflex modulation.",u:"Cough, bronchitis, digestive bitters, bloating",s:"Emetic at high doses. May lower blood sugar. Avoid in pregnancy.",z:"Sagittarius",e:"Fire"},
+{n:"Black Walnut",l:"Juglans nigra",f:"Juglandaceae",cat:"Antiparasitic",c:["Juglone","Tannins","Quinones","Ellagic acid"],p:"Juglone disrupts mitochondrial electron transport in parasites and fungi.",ns:"Limited CNS activity.",u:"Parasites, fungal infections, skin conditions",s:"Juglone is cytotoxic—use cautiously. Short-term use only. May stain.",z:"Scorpio",e:"Earth"},
+{n:"Pau d'Arco",l:"Handroanthus impetiginosus",f:"Bignoniaceae",cat:"Antimicrobial",c:["Lapachol","Beta-lapachone","Quercetin","Furanonaphthoquinones"],p:"Beta-lapachone generates ROS selectively in rapidly dividing cells via NQO1.",ns:"Limited CNS penetration at typical doses.",u:"Candida, infections, immune support, inflammation",s:"High doses anticoagulant and potentially toxic. Use standardized extracts.",z:"Aries",e:"Fire"},
+{n:"Ashoka",l:"Saraca asoca",f:"Fabaceae",cat:"Uterine tonic",c:["Catechins","Leucocyanidins","Sitosterol","Haematoxylon"],p:"Uterine sedative via prostaglandin modulation. Estrogenic effects.",ns:"Minimal direct CNS effects.",u:"Menorrhagia, uterine disorders, skin health",s:"Avoid in pregnancy. May interact with hormone therapies.",z:"Cancer",e:"Water"},
+{n:"Agrimony",l:"Agrimonia eupatoria",f:"Rosaceae",cat:"Astringent",c:["Agrimophol","Tannins","Flavonoids","Coumarin"],p:"High tannin content provides astringent and hemostatic effects.",ns:"Traditional Bach flower remedy for hidden anxiety—though pharmacological basis is the tannin astringency.",u:"Diarrhea, sore throat, wound healing, liver support",s:"Generally safe. May affect iron absorption.",z:"Virgo",e:"Earth"},
+{n:"Gravel Root",l:"Eutrochium purpureum",f:"Asteraceae",cat:"Urinary",c:["Euparin","Flavonoids","Volatile oils","Resin"],p:"Lithotriptic—traditionally used to dissolve and prevent urinary calculi.",ns:"Minimal CNS effects.",u:"Kidney stones, UTI, joint pain, urinary support",s:"Contains trace pyrrolizidine alkaloids—use cautiously. Avoid in pregnancy.",z:"Libra",e:"Water"},
+{n:"Andrographis",l:"Andrographis paniculata",f:"Acanthaceae",cat:"Immunomodulator",c:["Andrographolide","Neoandrographolide","14-deoxyandrographolide"],p:"Andrographolide inhibits NF-κB, reduces viral replication, activates innate immunity.",ns:"Neuroprotective via anti-inflammatory mechanism. PPAR-gamma agonist.",u:"Cold/flu, immune activation, liver protection, inflammation",s:"Very bitter. May interact with anticoagulants and immunosuppressants. Avoid in pregnancy.",z:"Aries",e:"Fire"},
+{n:"White Peony",l:"Paeonia lactiflora",f:"Paeoniaceae",cat:"Hormonal",c:["Paeoniflorin","Paeonol","Benzoylpaeoniflorin","Tannins"],p:"Paeoniflorin modulates aromatase activity. Anti-inflammatory and immunomodulatory.",ns:"Paeoniflorin enhances adenosine A1 receptor activity—neuroprotective and analgesic.",u:"PCOS, menstrual pain, autoimmune support, liver",s:"Generally safe. May enhance effects of anticoagulants.",z:"Libra",e:"Water"},
+{n:"Comfrey",l:"Symphytum officinale",f:"Boraginaceae",cat:"Vulnerary",c:["Allantoin","Rosmarinic acid","Mucilage","Pyrrolizidine alkaloids"],p:"Allantoin stimulates cell proliferation and speeds wound healing dramatically.",ns:"EXTERNAL USE ONLY. Pyrrolizidine alkaloids are hepatotoxic and carcinogenic internally.",u:"Bone fractures (TOPICAL), sprains, wound healing, joint pain",s:"NEVER use internally—PAs cause hepatic veno-occlusive disease. External use on intact skin only.",z:"Capricorn",e:"Earth"},
+{n:"Hellebore",l:"Helleborus niger",f:"Ranunculaceae",cat:"Toxic",c:["Hellebrin","Helleborein","Protoanemonin","Saponins"],p:"Cardiac glycosides—historically used but EXTREMELY dangerous.",ns:"Neurotoxic. Historical use only—DO NOT USE.",u:"HISTORICAL REFERENCE ONLY—poisonous plant. Was used in ancient times for mental illness.",s:"DEADLY POISON. Cardiac arrest risk. For reference/education only in this grimoire.",z:"Scorpio",e:"Water"},
+{n:"Butcher's Broom",l:"Ruscus aculeatus",f:"Asparagaceae",cat:"Circulatory",c:["Ruscogenin","Neoruscogenin","Saponins","Flavonoids"],p:"Ruscogenin activates α-adrenergic receptors causing venoconstriction.",ns:"Improved venous return enhances cerebral perfusion indirectly.",u:"Varicose veins, chronic venous insufficiency, hemorrhoids, edema",s:"May interact with MAOIs and alpha-blockers.",z:"Capricorn",e:"Earth"},
+{n:"Hibiscus",l:"Hibiscus sabdariffa",f:"Malvaceae",cat:"Cardiovascular",c:["Anthocyanins","Delphinidin","Hibiscus acid","Quercetin"],p:"ACE inhibitor activity. Anthocyanins reduce oxidized LDL. Diuretic.",ns:"Anthocyanins cross BBB—neuroprotective antioxidant effects.",u:"Blood pressure, cholesterol, weight management, antioxidant",s:"May lower blood pressure. Avoid with hydrochlorothiazide. May affect liver metabolism.",z:"Leo",e:"Fire"},
+{n:"Spearmint",l:"Mentha spicata",f:"Lamiaceae",cat:"Digestive",c:["Carvone","Limonene","Rosmarinic acid","1,8-Cineole"],p:"Anti-androgenic—reduces free testosterone via SHBG increase.",ns:"Carvone has milder cooling effect than menthol. Rosmarinic acid is neuroprotective.",u:"Digestion, PCOS (anti-androgen), memory, hirsutism",s:"Anti-androgenic effects—beneficial in PCOS, but avoid if low testosterone.",z:"Gemini",e:"Air"},
+{n:"Solomon's Seal",l:"Polygonatum multiflorum",f:"Asparagaceae",cat:"Musculoskeletal",c:["Steroidal saponins","Convallarin","Asparagine","Mucilage"],p:"Saponins support connective tissue repair. Demulcent for dry joints.",ns:"Minimal direct CNS activity. Supports physical comfort.",u:"Joint repair, tendon/ligament healing, dry cough, digestive tonic",s:"Root only. Berries are toxic. Generally safe from root preparations.",z:"Taurus",e:"Earth"},
+{n:"Sassafras",l:"Sassafras albidum",f:"Lauraceae",cat:"Alterative",c:["Safrole","Camphor","Eugenol","Tannins"],p:"HISTORICAL—safrole is hepatocarcinogenic(banned in food). Mild diaphoretic.",ns:"Safrole is metabolized to MDA-like compounds. EDUCATIONAL REFERENCE ONLY.",u:"HISTORICAL: was used for blood purification and as flavoring (root beer). Now restricted.",s:"BANNED in food/supplements due to safrole carcinogenicity. Educational reference only.",z:"Sagittarius",e:"Fire"},
+{n:"Shepherd's Purse",l:"Capsella bursa-pastoris",f:"Brassicaceae",cat:"Styptic",c:["Fumaric acid","Diosmin","Tyramine","Flavonoids"],p:"Hemostatic via tyramine-induced vasoconstriction and platelet aggregation enhancement.",ns:"Tyramine content—MAO interaction risk.",u:"Heavy menstrual bleeding, wound hemostasis, nosebleeds",s:"Avoid with MAOIs. Contraindicated in pregnancy. May lower blood pressure.",z:"Cancer",e:"Water"},
+{n:"Yerba Santa",l:"Eriodictyon californicum",f:"Boraginaceae",cat:"Respiratory",c:["Eriodictyol","Homoeriodictyol","Chrysoeriol","Resin"],p:"Eriodictyol is expectorant and bronchodilator. Potent antioxidant.",ns:"Eriodictyol crosses BBB—shows neuroprotective and antidepressant potential in research.",u:"Asthma, bronchitis, cough, allergies, sore throat",s:"Generally safe. May interact with lithium.",z:"Sagittarius",e:"Fire"},
+{n:"Black Pepper",l:"Piper nigrum",f:"Piperaceae",cat:"Bioenhancer",c:["Piperine","Piperidine","Sabinene","Limonene"],p:"Piperine inhibits CYP3A4 & P-glycoprotein, increasing bioavailability of many compounds by 300-2000%.",ns:"Enhances BDNF. Inhibits MAO-A and MAO-B. Anti-depressant properties in animal models. TRPV1 agonist.",u:"Bioavailability enhancement, digestion, cognitive function",s:"Drug interactions via CYP3A4 inhibition. Starting doses of herbs may need adjustment.",z:"Aries",e:"Fire"},
+{n:"Psyllium",l:"Plantago ovata",f:"Plantaginaceae",cat:"Digestive",c:["Mucilage (arabinoxylan)","Planteose","Fatty acids"],p:"Soluble fiber forms gel, slowing glucose absorption and binding bile acids (lowers cholesterol).",ns:"Gut-brain axis support via SCFAs produced by microbiome fermentation of fiber.",u:"Constipation, cholesterol, blood sugar, IBS-D, prebiotic",s:"Must take with adequate water (choking/obstruction risk). Take 2hrs from medications.",z:"Virgo",e:"Earth"},
+{n:"Triphala",l:"Emblica/Terminalia mix",f:"Multiple",cat:"Digestive",c:["Gallic acid","Ellagic acid","Chebulic acid","Tannins"],p:"Three fruits (Amalaki, Bibhitaki, Haritaki)—synergistic antioxidant and gentle laxative.",ns:"Polyphenols support gut-brain axis. Gallic acid is neuroprotective.",u:"Gentle detox, constipation, gut microbiome, antioxidant",s:"Generally very safe. May increase bowel movements initially.",z:"Virgo",e:"Earth"},
+{n:"Myrrh",l:"Commiphora myrrha",f:"Burseraceae",cat:"Antimicrobial",c:["Furanosequiterpenes","Curzerene","Commiphoric acids","Terpenoids"],p:"Potent analgesic—activates opioid receptors. Anti-inflammatory via NF-κB inhibition.",ns:"Opioid receptor interaction provides pain relief without full agonist dependence risk.",u:"Oral infections, wound healing, pain, respiratory infections",s:"Avoid in pregnancy. May interact with diabetes medications and anticoagulants.",z:"Scorpio",e:"Fire"},
+{n:"Frankincense",l:"Boswellia sacra",f:"Burseraceae",cat:"Anti-inflammatory",c:["Incensole acetate","Boswellic acids","Alpha-pinene","Limonene"],p:"Incensole acetate activates TRPV3—unique psychoactive mechanism.",ns:"Anxiolytic and antidepressant via TRPV3 in brain. Used in churches—may explain calming effect of incense.",u:"Meditation, inflammation, pain, respiratory, spiritual practice",s:"Generally safe via inhalation. Internal use of resin should be moderate.",z:"Sagittarius",e:"Fire"},
+{n:"Brahmi",l:"Bacopa monnieri",f:"Plantaginaceae",cat:"Nootropic",c:["Bacosides A/B","Brahmine","Herpestine"],p:"Same as Bacopa—Brahmi is the Ayurvedic name. Enhances protein kinase activity in hippocampus.",ns:"Improves speed of attention, cognitive processing, and working memory after 12 weeks.",u:"Memory, learning, ADHD, anxiety, epilepsy",s:"Takes 8-12 weeks for full effect. May cause GI upset initially.",z:"Gemini",e:"Air"},
+{n:"Shankhpushpi",l:"Convolvulus pluricaulis",f:"Convolvulaceae",cat:"Nootropic",c:["Shankhapushpine","Convolamine","Scopoletin","Flavonoids"],p:"AChE inhibitor. Enhances antioxidant enzymes in brain tissue.",ns:"Reduces anxiety via modulation of GABA, serotonin, and dopamine. Enhances memory consolidation.",u:"Anxiety, memory, insomnia, epilepsy support",s:"May potentiate sedatives. Avoid with thyroid medications.",z:"Pisces",e:"Water"},
+{n:"Guduchi",l:"Tinospora cordifolia",f:"Menispermaceae",cat:"Immunomodulator",c:["Berberine","Tinosporin","Cordifolioside","Beta-sitosterol"],p:"Activates macrophages, increases WBC count, and enhances complement system.",ns:"Berberine content contributes to neuroprotective effects.",u:"Immune boosting, fever, chronic infections, autoimmune support",s:"May lower blood sugar. Avoid with immunosuppressants.",z:"Sagittarius",e:"Fire"},
+{n:"Bilberry",l:"Vaccinium myrtillus",f:"Ericaceae",cat:"Circulatory",c:["Anthocyanidins","Delphinidin","Cyanidin","Quercetin"],p:"Strengthens collagen cross-linking in capillaries. Improves rhodopsin regeneration in retina.",ns:"Anthocyanidins cross BBB. Improve cerebral microcirculation and reduce neuroinflammation.",u:"Eye health, night vision, circulation, diabetes support",s:"May interact with anticoagulants and diabetes medications.",z:"Aquarius",e:"Air"},
+{n:"Green Tea",l:"Camellia sinensis",f:"Theaceae",cat:"Antioxidant",c:["EGCG","L-Theanine","Caffeine","Catechins"],p:"EGCG inhibits DNA methyltransferase. L-Theanine increases alpha brain waves.",ns:"L-Theanine promotes focused relaxation by boosting GABA, dopamine, and serotonin simultaneously. EGCG is neuroprotective.",u:"Cognitive function, cancer prevention, metabolism, cardiovascular",s:"Caffeine content. EGCG may cause liver issues at very high supplemental doses. Iron absorption reduced.",z:"Aquarius",e:"Air"},
+{n:"Ashitaba",l:"Angelica keiskei",f:"Apiaceae",cat:"Longevity",c:["Chalcones (4-HD, xanthoangelol)","DMC","Coumarins"],p:"Chalcones activate Nrf2 and enhance autophagy. DMC extends lifespan in model organisms.",ns:"4-HD promotes NGF synthesis. Xanthoangelol has BDNF-enhancing properties.",u:"Anti-aging, nerve health, metabolic health, liver support",s:"Generally safe. May interact with anticoagulants due to coumarins.",z:"Virgo",e:"Earth"},
+{n:"Jiaogulan",l:"Gynostemma pentaphyllum",f:"Cucurbitaceae",cat:"Adaptogen",c:["Gypenosides","Saponins","Flavonoids","Polysaccharides"],p:"Contains 80+ saponins (some identical to ginsenosides). AMPK activator. Enhances SOD and glutathione.",ns:"Adaptogenic—normalizes both elevated and depressed neurotransmitter states.",u:"Longevity, stress, cholesterol, blood sugar, endurance",s:"Generally very safe. 'Immortality herb' in Guizhou province.",z:"Aquarius",e:"Air"},
+{n:"He Shou Wu",l:"Reynoutria multiflora",f:"Polygonaceae",cat:"Longevity",c:["Emodin","Physcion","Resveratrol","Stilbene glucoside (TSG)"],p:"TSG is neuroprotective and enhances learning/memory. Emodin modulates gut microbiome.",ns:"TSG protects against amyloid-beta neurotoxicity. Enhances SOD in hippocampus.",u:"Hair health, anti-aging, liver, kidney, cognitive decline",s:"Must be properly prepared (cured)—raw root is strongly laxative and hepatotoxic. Liver monitoring advised.",z:"Capricorn",e:"Earth"},
+{n:"Tulsi (Krishna)",l:"Ocimum tenuiflorum",f:"Lamiaceae",cat:"Adaptogen",c:["Eugenol","Methyl eugenol","Ursolic acid","Rosmarinic acid"],p:"Krishna tulsi variant—higher eugenol content. Same adaptogenic mechanisms as Holy Basil.",ns:"Eugenol modulates COX-2 and 5-LOX in the brain. Ursolic acid supports BDNF.",u:"Stress, respiratory health, blood sugar, radiation protection",s:"Same as Holy Basil. May have mild anti-fertility effects.",z:"Sagittarius",e:"Fire"},
+{n:"Cat's Whiskers",l:"Orthosiphon stamineus",f:"Lamiaceae",cat:"Urinary",c:["Sinensetin","Rosmarinic acid","Eupatorin","Orthosiphol"],p:"Potent diuretic without electrolyte depletion. Inhibits alpha-glucosidase.",ns:"Rosmarinic acid component provides neuroprotective antioxidant effects.",u:"Kidney stones, UTI, gout, edema, blood sugar",s:"Stay well hydrated. May interact with diabetes medications.",z:"Libra",e:"Water"},
+{n:"Fo-Ti",l:"Reynoutria multiflora",f:"Polygonaceae",cat:"Longevity",c:["TSG","Emodin","Chrysophanol","Resveratrol"],p:"Same species as He Shou Wu—alternate name. See He Shou Wu entry for full details.",ns:"TSG is a potent neuroprotectant against oxidative stress and excitotoxicity.",u:"See He Shou Wu listing",s:"MUST be properly prepared. Raw form is hepatotoxic.",z:"Capricorn",e:"Earth"},
+{n:"Ginseng (Asian)",l:"Panax ginseng",f:"Araliaceae",cat:"Adaptogen",c:["Ginsenosides Rg1/Rb1","Panaxadiol","Polysaccharides"],p:"Ginsenosides modulate HPA axis, enhance NO synthesis, and stimulate immune function.",ns:"Rg1 enhances LTP (long-term potentiation) in hippocampus. Rb1 is neuroprotective and anxiolytic.",u:"Energy, cognitive function, immune support, sexual health, aging",s:"May cause insomnia/agitation. Avoid with MAOIs and warfarin. Not for use in acute inflammatory conditions.",z:"Leo",e:"Fire"},
+{n:"Ginseng (American)",l:"Panax quinquefolius",f:"Araliaceae",cat:"Adaptogen",c:["Ginsenosides Rb1/Rc","Panaxadiol","Polysaccharides"],p:"Higher Rb1:Rg1 ratio than Asian ginseng—more calming/yin. Enhances insulin sensitivity.",ns:"More calming cognitive enhancer than Asian ginseng. Supports GABA activity.",u:"Stress, blood sugar, immune support, focus without agitation",s:"Similar to Asian ginseng but gentler. Still avoid with MAOIs.",z:"Virgo",e:"Earth"},
+{n:"Cat Nip",l:"Nepeta cataria",f:"Lamiaceae",cat:"Nervine",c:["Nepetalactone","Citronellol","Geraniol","Thymol"],p:"Nepetalactone is a mild sedative in humans. Strong insect repellent (10x more effective than DEET in studies).",ns:"Mild GABA modulation. Contrary to cat response, it is calming in humans.",u:"Insomnia, anxiety, colic, fever, insect repellent",s:"Very safe. Avoid during pregnancy (emmenagogue).",z:"Cancer",e:"Water"},
+{n:"Evening Primrose",l:"Oenothera biennis",f:"Onagraceae",cat:"Hormonal",c:["GLA (Gamma-linolenic acid)","Linoleic acid","Phytosterols"],p:"GLA converts to DGLA, then PGE1—anti-inflammatory prostaglandin. Modulates immune function.",ns:"GLA supports myelin sheath integrity. Deficiency linked to ADHD and MS.",u:"PMS, eczema, diabetic neuropathy, breast tenderness",s:"May lower seizure threshold—caution in epilepsy. May interact with anticoagulants.",z:"Libra",e:"Water"},
+{n:"Artichoke",l:"Cynara scolymus",f:"Asteraceae",cat:"Hepatoprotective",c:["Cynarin","Luteolin","Chlorogenic acid","Inulin"],p:"Cynarin stimulates bile production and is hepatoprotective. Inhibits HMG-CoA reductase (cholesterol).",ns:"Luteolin is neuroprotective. Improved liver function supports detoxification of neurotoxins.",u:"Liver support, cholesterol, digestion, IBS",s:"Asteraceae allergy. Bile duct obstruction contraindicated.",z:"Virgo",e:"Earth"},
+{n:"Cacao",l:"Theobroma cacao",f:"Malvaceae",cat:"Nootropic",c:["Theobromine","Anandamide","Phenylethylamine","Epicatechin"],p:"Theobromine is a vasodilator and mild stimulant. Epicatechin improves NO-mediated blood flow.",ns:"Anandamide is an endogenous cannabinoid—produces 'bliss' response. PEA enhances dopamine and NE. Increases BDNF.",u:"Mood, cognition, cardiovascular, energy, antioxidant",s:"Theobromine toxic to dogs. Caffeine content. May trigger migraines in sensitive individuals.",z:"Leo",e:"Fire"},
+{n:"Skunk Cabbage",l:"Symplocarpus foetidus",f:"Araceae",cat:"Respiratory",c:["Hydroxytryptamine derivatives","Volatile oils","Resin"],p:"Antispasmodic for bronchial smooth muscle. Mild narcotic/analgesic.",ns:"Contains trace serotonin-like compounds. Traditional use for nervous conditions.",u:"Asthma, bronchitis, nervous cough, epilepsy support (historical)",s:"Fresh plant contains calcium oxalate (irritant). Use dried/processed only.",z:"Pisces",e:"Water"},
+{n:"Meadowsweet",l:"Filipendula ulmaria",f:"Rosaceae",cat:"Digestive",c:["Salicylaldehyde","Salicin","Flavonoids","Tannins"],p:"Contains salicylates but paradoxically PROTECTS stomach lining (unlike aspirin) due to tannin/mucilage content.",ns:"Anti-inflammatory analgesic with gastroprotective effects—unique among salicylate sources.",u:"Heartburn, gastritis, pain, fever, joint inflammation",s:"Aspirin allergy crossover. Avoid with anticoagulants. Not for children.",z:"Cancer",e:"Water"}
+];
+HERBS.push(...HERBS3);
+const HERBS4=[
+{n:"Yellow Dock",l:"Rumex crispus",f:"Polygonaceae",cat:"Alterative",c:["Anthraquinones","Oxalates","Tannins","Iron"],p:"Mild laxative via anthraquinone stimulation. Enhances iron absorption.",ns:"Improved iron status supports neurotransmitter synthesis (iron is cofactor for tyrosine hydroxylase).",u:"Anemia, constipation, skin conditions, liver support",s:"Oxalate content—caution with kidney stones. Anthraquinones: avoid in pregnancy.",z:"Taurus",e:"Earth"},
+{n:"Pennyroyal",l:"Mentha pulegium",f:"Lamiaceae",cat:"Toxic",c:["Pulegone","Menthone","Isomenthone"],p:"TOXIC—pulegone causes hepatic necrosis via glutathione depletion.",ns:"DANGEROUS. Pulegone is neurotoxic and hepatotoxic.",u:"HISTORICAL REFERENCE ONLY. Formerly used as insect repellent and emmenagogue.",s:"POTENTIALLY LETHAL. Can cause liver failure and death. DO NOT USE INTERNALLY. Reference only.",z:"Scorpio",e:"Fire"},
+{n:"Plantago",l:"Plantago lanceolata",f:"Plantaginaceae",cat:"Respiratory",c:["Aucubin","Acteoside","Mucilage","Flavonoids"],p:"Aucubin is antimicrobial. Mucilage is demulcent. Acteoside is anti-inflammatory.",ns:"Minimal direct CNS effects. Respiratory support improves oxygenation.",u:"Cough, bronchitis, wound healing, ear infections",s:"Generally very safe. Possible allergy in plantain-sensitive individuals.",z:"Taurus",e:"Earth"},
+{n:"Catmint",l:"Nepeta cataria",f:"Lamiaceae",cat:"Nervine",c:["Nepetalactone","Thymol","Citronellol"],p:"Same as Catnip. Mild sedative properties in humans.",ns:"Gentle GABA modulation.",u:"Same as Catnip—anxiety, insomnia, colic",s:"Very safe. Avoid in pregnancy.",z:"Cancer",e:"Water"},
+{n:"Goldenrod",l:"Solidago virgaurea",f:"Asteraceae",cat:"Urinary",c:["Saponins","Flavonoids","Virgaureoside","Leiocarposide"],p:"Anti-inflammatory diuretic. Flavonoids reduce spasm in urinary tract.",ns:"Minimal direct CNS effects.",u:"UTI, kidney stones, allergies, arthritis",s:"Wrongly blamed for hay fever (ragweed is the culprit). Generally safe.",z:"Virgo",e:"Earth"},
+{n:"Blue Cohosh",l:"Caulophyllum thalictroides",f:"Berberidaceae",cat:"Uterine tonic",c:["Caulosaponin","Methylcytisine","Magnoflorine"],p:"Caulosaponin stimulates uterine contractions. Methylcytisine binds nicotinic receptors.",ns:"Methylcytisine is a nicotinic agonist—stimulant effects.",u:"Labor induction (practitioner use only), menstrual regulation",s:"TOXIC in excess. Methylcytisine can cause toxicity. Professional use only. Avoid in pregnancy until term.",z:"Scorpio",e:"Water"},
+{n:"Tormentil",l:"Potentilla erecta",f:"Rosaceae",cat:"Astringent",c:["Tannins (15-22%)","Tormentol","Ellagic acid","Flavonoids"],p:"One of highest tannin contents in any herb—powerful astringent and hemostatic.",ns:"Minimal CNS effects. GI protective.",u:"Diarrhea, sore throat, wound healing, mouth ulcers",s:"Very high tannins—may reduce mineral absorption. Take apart from iron supplements.",z:"Taurus",e:"Earth"},
+{n:"Birch",l:"Betula pendula",f:"Betulaceae",cat:"Anti-inflammatory",c:["Betulin","Betulinic acid","Methyl salicylate","Flavonoids"],p:"Betulin is anti-inflammatory and hepatoprotective. Methyl salicylate provides analgesia.",ns:"Betulinic acid shows neuroprotective properties in research models.",u:"Joint pain, UTI, skin conditions, kidney support",s:"Salicylate content—aspirin allergy caution. Diuretic effect.",z:"Aquarius",e:"Air"},
+{n:"Wild Lettuce",l:"Lactuca virosa",f:"Asteraceae",cat:"Analgesic",c:["Lactucin","Lactucopicrin","Lactucarium"],p:"Lactucin and lactucopicrin are analgesic via opioid-like pathways (without opioid receptor binding).",ns:"Sedative without respiratory depression risk. Acts on central pain pathways differently than opioids.",u:"Pain, insomnia, restless legs, cough suppression",s:"Large doses may cause nausea. Not as potent as opioids but much safer.",z:"Pisces",e:"Water"},
+{n:"Codonopsis",l:"Codonopsis pilosula",f:"Campanulaceae",cat:"Adaptogen",c:["Codonopsine","Lobetyolin","Polysaccharides","Sterols"],p:"Enhances phagocytosis and red blood cell production. Mild adaptogenic effects.",ns:"'Poor man's ginseng'—milder cognitive enhancement than Panax but well-tolerated long-term.",u:"Fatigue, appetite, immune support, cognitive support",s:"Very safe. Generally well tolerated even long-term.",z:"Virgo",e:"Earth"},
+{n:"Spilanthes",l:"Acmella oleracea",f:"Asteraceae",cat:"Immunomodulator",c:["Spilanthol","N-alkylamides","Scopoletin"],p:"Spilanthol produces numbing/tingling sensation (dental analgesic). Immune stimulant.",ns:"N-alkylamides interact with CB2 receptors similar to Echinacea.",u:"Toothache, immune boosting, oral health, sore throat",s:"Toothache plant—the tingling is normal. Generally safe.",z:"Aries",e:"Fire"},
+{n:"Gymnema",l:"Gymnema sylvestre",f:"Apocynaceae",cat:"Metabolic",c:["Gymnemic acids","Gymnemasaponins","Gurmerin"],p:"Gymnemic acids fill sugar receptors on taste buds AND intestinal glucose receptors, reducing sugar absorption by ~30%.",ns:"Reduces sugar cravings via taste receptor modulation—a fascinating sensory neuroscience effect.",u:"Diabetes support, sugar cravings, weight management",s:"May enhance diabetes medication effects—monitor blood sugar. Avoid with insulin without supervision.",z:"Virgo",e:"Earth"},
+{n:"Stevia",l:"Stevia rebaudiana",f:"Asteraceae",cat:"Metabolic",c:["Stevioside","Rebaudioside A","Flavonoids"],p:"Steviol glycosides are 200-350x sweeter than sucrose with zero glycemic impact.",ns:"No significant direct CNS effects. Benefits cognition indirectly by preventing sugar-related metabolic dysfunction.",u:"Sugar substitute, blood sugar, blood pressure, dental health",s:"Generally very safe. May lower blood pressure slightly.",z:"Virgo",e:"Earth"},
+{n:"Neem",l:"Azadirachta indica",f:"Meliaceae",cat:"Antimicrobial",c:["Azadirachtin","Nimbin","Nimbidin","Quercetin"],p:"Azadirachtin disrupts insect endocrine systems. Nimbidin is anti-inflammatory.",ns:"Nimbin compounds show neuroprotective effects in research.",u:"Skin conditions, dental health, pest control, diabetes",s:"Do not ingest neem oil (toxic). Leaf preparations safer. Avoid in pregnancy.",z:"Scorpio",e:"Earth"},
+{n:"Barberry",l:"Berberis vulgaris",f:"Berberidaceae",cat:"Antimicrobial",c:["Berberine","Berbamine","Oxyacanthine"],p:"Same berberine mechanisms as goldenseal. Antimicrobial and AMPK activator.",ns:"Berberine crosses BBB—MAO inhibition and neuroprotective effects.",u:"Infections, digestive support, blood sugar, liver",s:"Avoid in pregnancy. Berberine interactions with many drugs.",z:"Scorpio",e:"Earth"},
+{n:"Linden",l:"Tilia europaea",f:"Malvaceae",cat:"Nervine",c:["Tiliroside","Quercetin","Kaempferol","Mucilage","Volatile oils"],p:"Antispasmodic and mild diaphoretic. Reduces blood viscosity.",ns:"Anxiolytic via GABA-A modulation. One of the finest nervine flowers—extremely gentle.",u:"Anxiety, insomnia, hypertension, cold/fever, children's nervine",s:"Very safe—excellent for children and elderly. Rare linden honey allergy.",z:"Cancer",e:"Water"},
+{n:"Rhodiola (Golden Root)",l:"Rhodiola rosea",f:"Crassulaceae",cat:"Adaptogen",c:["Salidroside","Rosavin","Rosarin","Tyrosol"],p:"Same as Rhodiola entry—rosavins and salidroside are the key actives.",ns:"Dual regulation of cortisol—lowers when elevated, supports when depleted. MAO inhibition.",u:"See Rhodiola entry",s:"See Rhodiola entry. Avoid evening dosing.",z:"Capricorn",e:"Earth"},
+{n:"Chickweed",l:"Stellaria media",f:"Caryophyllaceae",cat:"Nutritive",c:["Saponins","Flavonoids","Coumarins","Minerals"],p:"Traditional demulcent and mild anti-inflammatory. Nutritive.",ns:"Minimal direct CNS effects. General nutritive support.",u:"Skin conditions, weight management, mild inflammation, nutrition",s:"Very safe. Common garden weed with excellent nutritional profile.",z:"Cancer",e:"Water"},
+{n:"Cleavers",l:"Galium aparine",f:"Rubiaceae",cat:"Lymphatic",c:["Iridoid glycosides","Flavonoids","Tannins","Citric acid"],p:"Lymphagogue—promotes lymphatic drainage. Mild diuretic.",ns:"Improved lymphatic flow supports CNS waste clearance (glymphatic system).",u:"Lymphatic congestion, UTI, skin conditions, edema",s:"Very safe. Fresh plant preferred over dried.",z:"Libra",e:"Water"},
+{n:"Calendula Pot Marigold",l:"Calendula officinalis",f:"Asteraceae",cat:"Vulnerary",c:["Triterpenoids","Faradiol","Calendulosides"],p:"Same as Calendula—remarkable wound healer via fibroblast stimulation.",ns:"Lutein content supports neural tissue.",u:"See Calendula entry",s:"See Calendula entry.",z:"Cancer",e:"Fire"},
+{n:"Dragon's Blood",l:"Daemonorops draco",f:"Arecaceae",cat:"Vulnerary",c:["Dracorhodin","Flavonoids","Tannins","Resin"],p:"Potent wound sealer. Antimicrobial and hemostatic resin.",ns:"Traditional use in spiritual protection. Active compounds support tissue healing.",u:"Wound healing, GI ulcers, spiritual protection, antimicrobial",s:"Different species from different traditions (Croton, Dracaena, Daemonorops). Ensure correct source.",z:"Aries",e:"Fire"},
+{n:"Copal",l:"Protium copal",f:"Burseraceae",cat:"Spiritual",c:["Alpha-amyrin","Triterpenes","Volatile terpenes"],p:"Antimicrobial smoke. Triterpenes have anti-inflammatory properties.",ns:"Aromatic smoke stimulates olfactory-limbic pathways, promoting meditative states.",u:"Meditation, spiritual cleansing, respiratory (smoke), wound healing",s:"Smoke inhalation risks. Use in ventilated areas.",z:"Sagittarius",e:"Fire"},
+{n:"Mandrake",l:"Mandragora officinarum",f:"Solanaceae",cat:"Toxic",c:["Hyoscyamine","Scopolamine","Atropine","Mandragorine"],p:"Tropane alkaloids block muscarinic acetylcholine receptors. EXTREMELY DANGEROUS.",ns:"Anticholinergic delirium. Scopolamine used medically for motion sickness in micro-doses.",u:"HISTORICAL/EDUCATIONAL. Ancient sedative and ritual plant. NOT for amateur use.",s:"DEADLY POISON at typical doses. Hallucinations, coma, death. Historical and educational reference only.",z:"Scorpio",e:"Earth"},
+{n:"Lobelia",l:"Lobelia inflata",f:"Campanulaceae",cat:"Respiratory",c:["Lobeline","Isolobelanine","Lobelanidine"],p:"Lobeline stimulates nicotinic receptors then blocks them. Respiratory stimulant at low doses.",ns:"Lobeline affects dopamine and norepinephrine transport—researched for ADHD and addiction.",u:"Smoking cessation, asthma, respiratory distress (practitioner use)",s:"TOXIC in excess. Narrow therapeutic window. Practitioner supervision required.",z:"Aquarius",e:"Air"},
+{n:"Aconite",l:"Aconitum napellus",f:"Ranunculaceae",cat:"Toxic",c:["Aconitine","Mesaconitine","Hypaconitine"],p:"Activates voltage-gated sodium channels persistently—LETHAL. One of the most toxic plants known.",ns:"Causes fatal arrhythmias and respiratory paralysis.",u:"REFERENCE ONLY. Historically used as arrow poison and in Traditional Chinese Medicine (processed only).",s:"DEADLY POISON. Mere skin contact can be toxic. One of the most poisonous plants in existence. NEVER use.",z:"Scorpio",e:"Water"},
+{n:"Shatavari",l:"Asparagus racemosus",f:"Asparagaceae",cat:"Hormonal",c:["Shatavarin","Saponins","Racemosides","Isoflavones"],p:"Phytoestrogenic saponins. Galactagogue. Modulates immune function.",ns:"Supports hormonal balance in females. Mild adaptogenic effects via GABAergic modulation.",u:"Female reproductive health, lactation, digestive tonic, immune support",s:"Avoid with hormone-sensitive conditions. May worsen estrogen-dependent conditions.",z:"Cancer",e:"Water"},
+{n:"Goto Kola",l:"Centella asiatica",f:"Apiaceae",cat:"Nootropic",c:["Asiaticoside","Madecassoside"],p:"Same as Gotu Kola—alternate spelling.",ns:"The 'herb of enlightenment'—elephants eat it (elephants never forget!).",u:"See Gotu Kola entry",s:"See Gotu Kola entry.",z:"Virgo",e:"Earth"}
+];
+HERBS.push(...HERBS4);
+// ===== CATEGORIES =====
+const CATEGORIES=["All","Adaptogen","Nervine","Nootropic","Anti-inflammatory","Digestive","Immunomodulator","Hormonal","Antimicrobial","Respiratory","Cardiovascular","Analgesic","Metabolic","Circulatory","Nutritive","Vulnerary","Antioxidant","Alterative","Hepatoprotective","Urinary","Demulcent","Antiparasitic","Styptic","Antispasmodic","Lymphatic","Longevity","Bioenhancer","Toxic"];
+
+// ===== TAROT DATA =====
+const TAROT=[
+{name:"The Fool",sym:"🃁",meaning:"New beginnings, spontaneity, and a free spirit. Trust the journey ahead.",herb:"Lemon Balm",remedy:"Brew a calming lemon balm tea to ease anxiety about new beginnings. Rosmarinic acid modulates acetylcholine receptors, promoting mental clarity for fresh starts."},
+{name:"The Magician",sym:"🎭",meaning:"Manifestation, resourcefulness, and inspired action. Your power is within.",herb:"Ginkgo",remedy:"Take ginkgo standardized extract to enhance focus and manifestation. Ginkgolides improve cerebral blood flow, sharpening the mind for intentional creation."},
+{name:"The High Priestess",sym:"🌙",meaning:"Intuition, sacred knowledge, and the subconscious mind.",herb:"Mugwort",remedy:"Drink mugwort tea before sleep for vivid dreams and intuitive visions. Low-dose thujone gently modulates GABA-A receptors to enhance dream recall."},
+{name:"The Empress",sym:"👑",meaning:"Abundance, nurturing energy, and fertility of ideas.",herb:"Red Raspberry Leaf",remedy:"Sip red raspberry leaf infusion. Rich in fragarine and minerals, it nourishes the reproductive system and supports creative fertility."},
+{name:"The Emperor",sym:"🏛️",meaning:"Authority, structure, and solid foundations.",herb:"Ashwagandha",remedy:"Take ashwagandha root for grounding masculine energy. Withanolides modulate the HPA axis, providing stable cortisol regulation for confident leadership."},
+{name:"The Hierophant",sym:"📜",meaning:"Spiritual wisdom, tradition, and conformity to higher principles.",herb:"Frankincense",remedy:"Burn frankincense resin during meditation. Incensole acetate activates TRPV3 ion channels in the brain, producing anxiolytic and antidepressant effects."},
+{name:"The Lovers",sym:"💕",meaning:"Love, harmony, and alignment of values.",herb:"Damiana",remedy:"Brew damiana tea for heart-opening warmth. Apigenin acts as a GABA-A agonist for relaxation while NO synthesis enhancement supports circulation."},
+{name:"The Chariot",sym:"⚔️",meaning:"Willpower, determination, and triumph through focus.",herb:"Rhodiola",remedy:"Take rhodiola extract for peak performance. Salidroside activates AMPK for cellular energy while inhibiting MAO to boost dopamine and drive."},
+{name:"Strength",sym:"🦁",meaning:"Inner strength, courage, and compassion.",herb:"Lion's Mane",remedy:"Supplement with lion's mane mushroom. Erinacines stimulate NGF synthesis—literally growing new neural pathways of resilience and courage."},
+{name:"The Hermit",sym:"🏔️",meaning:"Soul-searching, introspection, and inner guidance.",herb:"Gotu Kola",remedy:"Take gotu kola for meditative clarity. Asiaticoside enhances GABA levels and promotes dendrite growth for deeper introspective thinking."},
+{name:"Wheel of Fortune",sym:"☸️",meaning:"Cycles, destiny, and turning points.",herb:"Holy Basil",remedy:"Drink tulsi tea to adapt to life's changes. Ocimumosides normalize stress hormones, helping you ride the wheel with equanimity."},
+{name:"Justice",sym:"⚖️",meaning:"Truth, fairness, and karmic balance.",herb:"Milk Thistle",remedy:"Support liver detox with silymarin. The liver processes all that enters—milk thistle stabilizes hepatocyte membranes, promoting inner purification and balance."},
+{name:"The Hanged Man",sym:"🔮",meaning:"Surrender, new perspectives, and letting go.",herb:"Passionflower",remedy:"Drink passionflower tea to surrender anxious thoughts. Chrysin binds GABA-A receptors, promoting peaceful acceptance of what cannot be controlled."},
+{name:"Death",sym:"🦋",meaning:"Transformation, endings that lead to beginnings.",herb:"Reishi",remedy:"Take reishi for transformative resilience. Beta-glucans reprogram immune responses while ganoderic acid soothes the spirit through GABA modulation."},
+{name:"Temperance",sym:"🍷",meaning:"Balance, moderation, and patience.",herb:"Chamomile",remedy:"Sip chamomile tea for gentle temperance. Apigenin's partial agonist activity at GABA-A receptors calms without sedating—true balance."},
+{name:"The Devil",sym:"⛓️",meaning:"Breaking free from bondage, shadow work.",herb:"Black Pepper",remedy:"Add black pepper to break through patterns. Piperine inhibits MAO-A/B, enhancing dopamine for the motivation to break free. It also enhances absorption of all other herbs by up to 2000%."},
+{name:"The Tower",sym:"🗽",meaning:"Sudden upheaval, revelation, and breaking free.",herb:"Cayenne",remedy:"Take cayenne for energetic disruption and renewal. Capsaicin activates TRPV1, triggering substance P depletion and endorphin release—transforming pain into liberation."},
+{name:"The Star",sym:"⭐",meaning:"Hope, inspiration, and spiritual renewal.",herb:"Lavender",remedy:"Use lavender essential oil for hope and calm. Linalool modulates calcium channels and enhances GABA activity, creating a state of peaceful inspiration."},
+{name:"The Moon",sym:"🌕",meaning:"Illusion, dreams, and the subconscious.",herb:"Valerian",remedy:"Take valerian root for deep dreamwork. Valerenic acid inhibits GABA transaminase, increasing synaptic GABA for profound sleep and subconscious exploration."},
+{name:"The Sun",sym:"☀️",meaning:"Joy, success, vitality, and radiance.",herb:"Saffron",remedy:"Take saffron extract for radiant joy. Crocin and safranal show antidepressant activity comparable to fluoxetine, enhancing serotonin and dopamine."},
+{name:"Judgement",sym:"📯",meaning:"Reflection, reckoning, and inner calling.",herb:"Bacopa",remedy:"Take bacopa for clarity of judgment. Bacosides enhance kinase activity and serotonin modulation, improving both memory and decision-making over time."},
+{name:"The World",sym:"🌍",meaning:"Completion, accomplishment, and wholeness.",herb:"Ginseng",remedy:"Take Panax ginseng to celebrate wholeness. Ginsenosides Rg1 and Rb1 enhance long-term potentiation in the hippocampus—the neural signature of integrated wisdom."}
+];
+
+// ===== ZODIAC DATA =====
+const ZODIAC=[
+{name:"Aries",sym:"♈",dates:"Mar 21 â€“ Apr 19",planet:"Mars",element:"Fire",herbs:["Ginger","Nettle","Cayenne","Echinacea","Feverfew"],desc:"Mars-ruled herbs are warming, stimulating, and activating. They increase circulation, stimulate immunity, and ignite metabolic fire. Pharmacologically, these herbs tend to activate TRPV1 receptors and stimulate adrenal output."},
+{name:"Taurus",sym:"♉",dates:"Apr 20 â€“ May 20",planet:"Venus",element:"Earth",herbs:["Thyme","Dandelion","Marshmallow","Solomon's Seal","Plantain"],desc:"Venus earth herbs are nourishing, stabilizing, and throat-supportive. They provide demulcent mucilage for mucosal tissues and bitter principles for digestive grounding."},
+{name:"Gemini",sym:"♊",dates:"May 21 â€“ Jun 20",planet:"Mercury",element:"Air",herbs:["Peppermint","Bacopa","Fennel","Lemongrass","Cardamom"],desc:"Mercury herbs enhance communication, cognition, and respiratory function. They tend to be aromatic, stimulating the olfactory-cognitive pathways and enhancing neurotransmitter availability."},
+{name:"Cancer",sym:"♋",dates:"Jun 21 â€“ Jul 22",planet:"Moon",element:"Water",herbs:["Chamomile","Lemon Balm","Linden","Cramp Bark","Raspberry Leaf"],desc:"Lunar herbs are nurturing, soothing, and protective of the emotional body. They support the stomach, breasts, and reproductive system—areas ruled by the Moon. GABAergic and mucilaginous in nature."},
+{name:"Leo",sym:"♌",dates:"Jul 23 â€“ Aug 22",planet:"Sun",element:"Fire",herbs:["Turmeric","Rosemary","Saffron","Hawthorn","Cacao"],desc:"Solar herbs are warming, heart-strengthening, and mood-elevating. They support cardiovascular function and enhance vitality. Rich in circulatory-enhancing compounds and antioxidants."},
+{name:"Virgo",sym:"♍",dates:"Aug 23 â€“ Sep 22",planet:"Mercury",element:"Earth",herbs:["Lavender","Milk Thistle","Psyllium","Olive Leaf","Vitex"],desc:"Mercury earth herbs are analytical, purifying, and digestive. They support the liver, gut, and nervous system with precise biochemical actions—perfect for Virgo's discerning nature."},
+{name:"Libra",sym:"♎",dates:"Sep 23 â€“ Oct 22",planet:"Venus",element:"Air",herbs:["Skullcap","Red Clover","Licorice","White Willow","White Peony"],desc:"Venus air herbs restore balance, beauty, and hormonal harmony. They often contain phytoestrogens and GABAergic compounds that modulate between opposing systems."},
+{name:"Scorpio",sym:"♏",dates:"Oct 23 â€“ Nov 21",planet:"Pluto/Mars",element:"Water",herbs:["Black Cohosh","Saw Palmetto","Black Seed","Goldenseal","Myrrh"],desc:"Plutonian herbs work in the depths—transformative, detoxifying, and regenerative. They often have antimicrobial, hormonal, or immunomodulatory actions that facilitate deep healing."},
+{name:"Sagittarius",sym:"♐",dates:"Nov 22 â€“ Dec 21",planet:"Jupiter",element:"Fire",herbs:["Holy Basil","Astragalus","Boswellia","Cinnamon","Frankincense"],desc:"Jupiterian herbs are expansive, warming, and liver-supportive. They enhance optimism via serotonergic modulation and support the liver—Jupiter's organ in traditional herbalism."},
+{name:"Capricorn",sym:"♑",dates:"Dec 22 â€“ Jan 19",planet:"Saturn",element:"Earth",herbs:["Ashwagandha","Rhodiola","Schisandra","Horsetail","He Shou Wu"],desc:"Saturnian herbs build structure, endurance, and longevity. They strengthen bones, connective tissue, and the HPA axis. Adaptogens that work slowly but deeply."},
+{name:"Aquarius",sym:"♒",dates:"Jan 20 â€“ Feb 18",planet:"Uranus",element:"Air",herbs:["Ginkgo","Lion's Mane","Pine Bark","Green Tea","Jiaogulan"],desc:"Uranian herbs are innovative, circulatory, and neuroprotective. They enhance cerebral blood flow and neuroplasticity—supporting Aquarius's visionary electrical nature."},
+{name:"Pisces",sym:"♓",dates:"Feb 19 â€“ Mar 20",planet:"Neptune",element:"Water",herbs:["Valerian","Passionflower","Reishi","Mugwort","Kava"],desc:"Neptunian herbs dissolve boundaries, enhance dreams, and soothe the spirit. They are deeply sedative, working through GABAergic pathways and the subconscious mind."}
+];
+
+// ===== AFFIRMATIONS =====
+const AFFIRMATIONS=[
+{text:"I am rooted in the earth and nourished by its wisdom.",herb:"Ashwagandha",science:"Grounding affirmations activate the default mode network. Ashwagandha's withanolides reduce cortisol by 30% (Chandrasekhar et al., 2012), reinforcing the physiological sensation of being grounded."},
+{text:"My mind is clear, sharp, and radiantly focused.",herb:"Rosemary",science:"Focused affirmations engage the dorsolateral prefrontal cortex. 1,8-Cineole from rosemary aroma improves cognitive speed by 15% (Moss et al., 2003) via cholinergic enhancement."},
+{text:"I release what no longer serves me with grace and gratitude.",herb:"Milk Thistle",science:"Release-oriented affirmations reduce amygdala reactivity. Silymarin regenerates hepatocytes and induces glutathione synthesis, supporting both physical and metaphorical detoxification."},
+{text:"I am worthy of love, joy, and abundance in all forms.",herb:"Saffron",science:"Self-worth affirmations activate the ventromedial prefrontal cortex and ventral striatum. Crocin increases serotonin availability comparably to fluoxetine (Akhondzadeh et al., 2005)."},
+{text:"My body is a temple of healing, and I honor its wisdom.",herb:"Turmeric",science:"Body-positive affirmations reduce stress-inflammatory markers. Curcumin inhibits NF-κB, reducing TNF-α and IL-6 by up to 50% in clinical studies—literally reducing inflammation."},
+{text:"I trust the process of life and embrace each moment fully.",herb:"Holy Basil",science:"Trust affirmations reduce anticipatory anxiety via prefrontal-amygdalar regulation. Ocimumosides A/B normalize corticosterone and monoamine levels during chronic stress."},
+{text:"My creativity flows freely like a river finding its path.",herb:"Cacao",science:"Creativity affirmations activate the default mode network in 'creative wandering' mode. Theobromine enhances cerebral blood flow while PEA boosts dopamine—the neurotransmitter of inspiration."},
+{text:"I am connected to the infinite intelligence of nature.",herb:"Lion's Mane",science:"Connection affirmations strengthen the temporoparietal junction. Lion's mane erinacines stimulate NGF—literally growing new neural connections while affirming metaphorical ones."},
+{text:"My breath is medicine, and each exhale releases tension.",herb:"Lavender",science:"Breath-focused affirmations activate parasympathetic tone. Inhaled linalool from lavender modulates GABA-A receptors within 20 minutes, reducing anxiety without sedative impairment."},
+{text:"I am resilient, adaptive, and stronger than any challenge.",herb:"Rhodiola",science:"Resilience affirmations enhance stress-coping neural circuits. Salidroside modulates cortisol AND activates AMPK—improving both psychological and cellular stress resistance simultaneously."},
+{text:"I embrace rest as sacred medicine for my spirit.",herb:"Valerian",science:"Rest affirmations reduce sympathetic nervous system activation. Valerenic acid inhibits GABA transaminase, increasing synaptic GABA for genuine physiological relaxation."},
+{text:"My immune system is intelligent, vigilant, and perfectly calibrated.",herb:"Astragalus",science:"Immune affirmations engage psychoneuroimmunology pathways. Astragaloside IV activates telomerase and enhances NK cell activity—bridging belief and biological immune function."},
+{text:"I choose thoughts that elevate, inspire, and illuminate.",herb:"Bacopa",science:"Positive thought selection engages executive function networks. Bacosides enhance serotonin signaling and dendritic branching, physically expanding the neural architecture for elevated thinking."},
+{text:"The universe conspires in my favor, and I am aligned.",herb:"Reishi",science:"Alignment affirmations activate reward circuitry in the nucleus accumbens. Ganoderic acid modulates GABA receptors while beta-glucans optimize immune vigilance—aligned body and mind."},
+{text:"I am a healer, and my touch carries intention and love.",herb:"Calendula",science:"Healer-identity affirmations activate mirror neuron systems and compassion networks. Calendula's faradiol esters stimulate fibroblast proliferation—embodying healing at the cellular level."},
+{text:"My sleep is deep, restorative, and filled with wisdom.",herb:"Passionflower",science:"Sleep affirmations reduce pre-sleep cognitive arousal. Chrysin's GABA-A binding provides anxiolysis while harmine's MAO inhibition supports serotonin-to-melatonin conversion for sleep."}
+];
+
+// ===== ACHIEVEMENTS =====
+const ACHIEVEMENTS_DEF=[
+{id:"first_visit",icon:"📖",name:"First Page",desc:"Open the Grimoire for the first time",check:()=>true},
+{id:"streak_3",icon:"🔥",name:"Kindling",desc:"Maintain a 3-day login streak",check:(s)=>s.streak>=3},
+{id:"streak_7",icon:"🌟",name:"Flame Keeper",desc:"Maintain a 7-day login streak",check:(s)=>s.streak>=7},
+{id:"streak_14",icon:"💫",name:"Eternal Flame",desc:"Maintain a 14-day login streak",check:(s)=>s.streak>=14},
+{id:"streak_30",icon:"👑",name:"Grimoire Master",desc:"Maintain a 30-day login streak",check:(s)=>s.streak>=30},
+{id:"herbs_10",icon:"🌿",name:"Apprentice",desc:"View 10 different herbs",check:(s)=>s.herbsViewed>=10},
+{id:"herbs_50",icon:"🌳",name:"Herbalist",desc:"View 50 different herbs",check:(s)=>s.herbsViewed>=50},
+{id:"herbs_100",icon:"ðŸ†",name:"Master Herbalist",desc:"View 100 different herbs",check:(s)=>s.herbsViewed>=100},
+{id:"herbs_200",icon:"✨",name:"Grand Apothecary",desc:"View all 200+ herbs",check:(s)=>s.herbsViewed>=200},
+{id:"blend_1",icon:"⚗ï¸",name:"First Brew",desc:"Create your first herbal blend",check:(s)=>s.blends>=1},
+{id:"blend_10",icon:"🧪",name:"Alchemist",desc:"Create 10 herbal blends",check:(s)=>s.blends>=10},
+{id:"tarot_1",icon:"ðŸƒ",name:"Card Reader",desc:"Draw your first tarot card",check:(s)=>s.tarotDraws>=1},
+{id:"tarot_7",icon:"🔮",name:"Oracle",desc:"Draw tarot cards on 7 different days",check:(s)=>s.tarotDraws>=7},
+{id:"all_zodiac",icon:"♈",name:"Astrologer",desc:"Explore all 12 zodiac signs",check:(s)=>s.zodiacViewed>=12},
+{id:"affirm_10",icon:"💜",name:"Spirit Walker",desc:"Read 10 affirmations",check:(s)=>s.affirmations>=10}
+];
+// ===== APP STATE =====
+let currentPage=0;
+let mixSlots=[null,null,null,null,null];
+let state=JSON.parse(localStorage.getItem('grimoire_state')||'{}');
+if(!state.streak)state={streak:0,lastVisit:null,herbsViewed:0,viewedHerbs:[],blends:0,tarotDraws:0,zodiacViewed:0,viewedZodiac:[],affirmations:0,achievements:[],tarotToday:null,tarotDate:null};
+
+// ===== STREAK LOGIC =====
+function updateStreak(){
+const today=new Date().toDateString();
+if(state.lastVisit===today)return;
+const yesterday=new Date(Date.now()-86400000).toDateString();
+if(state.lastVisit===yesterday){state.streak++}
+else if(state.lastVisit!==today){state.streak=1}
+state.lastVisit=today;
+saveState();
+}
+function saveState(){localStorage.setItem('grimoire_state',JSON.stringify(state))}
+
+// ===== INIT =====
+function init(){
+updateStreak();
+initParticles();
+initCover();
+initHerbs();
+initZodiac();
+initAchievements();
+initAffirmation();
+initTabs();
+addBubbles();
+}
+
+// ===== PARTICLES =====
+function initParticles(){
+const c=document.getElementById('particles');
+for(let i=0;i<30;i++){
+const p=document.createElement('div');
+p.className='particle';
+const s=Math.random()*4+1;
+p.style.cssText=`width:${s}px;height:${s}px;left:${Math.random()*100}%;background:${['#c9a84c','#ff6b35','#ffd700','#8b0000'][Math.floor(Math.random()*4)]};animation-duration:${Math.random()*10+8}s;animation-delay:${Math.random()*10}s`;
+c.appendChild(p);
+}
+}
+
+// ===== COVER =====
+function initCover(){
+const d=new Date();
+const opts={weekday:'long',year:'numeric',month:'long',day:'numeric'};
+document.getElementById('cover-date').textContent=d.toLocaleDateString('en-US',opts);
+document.getElementById('cover-streak').textContent=state.streak;
+document.getElementById('streak-number').textContent=state.streak;
+const f=state.streak>=30?'🔥🔥🔥🔥🔥':state.streak>=14?'🔥🔥🔥🔥':state.streak>=7?'🔥🔥🔥':state.streak>=3?'🔥🔥':'🔥';
+document.getElementById('cover-flames').textContent=f;
+document.getElementById('streak-flames').textContent=f;
+const msgs=["Welcome, Seeker of Knowledge","The herbs await your inquiry","Another day of wisdom unfolds","Your dedication strengthens your craft","The Grimoire recognizes your devotion"];
+document.getElementById('cover-msg').textContent=state.streak>7?msgs[4]:state.streak>3?msgs[3]:msgs[Math.floor(Math.random()*3)];
+}
+
+// ===== TABS & PAGE TURNING =====
+function initTabs(){
+document.querySelectorAll('.nav-tab').forEach(tab=>{
+tab.addEventListener('click',()=>{
+const p=parseInt(tab.dataset.page);
+if(p!==currentPage)goToPage(p);
+});
+});
+}
+function goToPage(targetPage){
+if(targetPage===currentPage)return;
+const pages=document.querySelectorAll('.page');
+const tabs=document.querySelectorAll('.nav-tab');
+const forward=targetPage>currentPage;
+
+// Remove old animations
+pages.forEach(p=>{p.classList.remove('turning-forward','turning-backward')});
+
+const curr=pages[currentPage];
+const tgt=pages[targetPage];
+
+if(forward){
+curr.classList.remove('active');
+curr.classList.add('turning-forward');
+setTimeout(()=>{curr.classList.remove('turning-forward');curr.classList.add('turned')},1000);
+tgt.classList.remove('hidden','turned');
+tgt.style.opacity='0';
+setTimeout(()=>{tgt.classList.add('active');tgt.style.opacity='1'},300);
+}else{
+curr.classList.remove('active');
+curr.classList.add('hidden');
+tgt.classList.remove('turned','hidden');
+tgt.classList.add('turning-backward');
+setTimeout(()=>{tgt.classList.remove('turning-backward');tgt.classList.add('active')},200);
+}
+
+// Play page sound
+playPageSound();
+
+tabs.forEach(t=>t.classList.remove('active'));
+tabs[targetPage].classList.add('active');
+currentPage=targetPage;
+tgt.scrollTop=0;
+}
+
+// ===== PAGE SOUND (Web Audio) =====
+function playPageSound(){
+try{
+const ctx=new(window.AudioContext||window.webkitAudioContext)();
+const dur=0.15;
+const buf=ctx.createBuffer(1,ctx.sampleRate*dur,ctx.sampleRate);
+const d=buf.getChannelData(0);
+for(let i=0;i<d.length;i++){
+const t=i/ctx.sampleRate;
+d[i]=(Math.random()*2-1)*Math.exp(-t*30)*0.3;
+}
+const src=ctx.createBufferSource();
+src.buffer=buf;
+const g=ctx.createGain();
+g.gain.setValueAtTime(0.2,ctx.currentTime);
+g.gain.exponentialRampToValueAtTime(0.01,ctx.currentTime+dur);
+src.connect(g);g.connect(ctx.destination);
+src.start();
+}catch(e){}
+}
+
+// ===== HERB GRID =====
+function initHerbs(){
+const grid=document.getElementById('herb-grid');
+const filterDiv=document.getElementById('filter-buttons');
+let activeFilter='All';
+
+// Filter buttons
+const cats=[...new Set(HERBS.map(h=>h.cat))];
+CATEGORIES.forEach(cat=>{
+if(cat==='All'||cats.includes(cat)){
+const btn=document.createElement('button');
+btn.className='filter-btn'+(cat==='All'?' active':'');
+btn.textContent=cat;
+btn.onclick=()=>{
+activeFilter=cat;
+filterDiv.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+btn.classList.add('active');
+renderHerbs();
+};
+filterDiv.appendChild(btn);
+}
+});
+
+function renderHerbs(){
+const q=document.getElementById('herb-search').value.toLowerCase();
+grid.innerHTML='';
+const filtered=HERBS.filter(h=>{
+const matchCat=activeFilter==='All'||h.cat===activeFilter;
+const matchQ=!q||h.n.toLowerCase().includes(q)||h.l.toLowerCase().includes(q)||(h.c&&h.c.some(c=>c.toLowerCase().includes(q)))||h.p.toLowerCase().includes(q)||h.u.toLowerCase().includes(q)||h.cat.toLowerCase().includes(q);
+return matchCat&&matchQ;
+});
+filtered.forEach(h=>{
+const card=document.createElement('div');
+card.className='herb-card';
+card.innerHTML=`<div class="herb-name">${h.n}</div><div class="herb-latin">${h.l}</div><div style="font-size:0.8em;color:#5a4a3a;margin:5px 0">${h.u.split(',').slice(0,3).join(', ')}</div><div class="herb-tags"><span class="herb-tag">${h.cat}</span><span class="herb-tag">${h.e}</span><span class="herb-tag">${h.z}</span></div>`;
+card.onclick=()=>showHerbModal(h);
+grid.appendChild(card);
+});
+if(!filtered.length)grid.innerHTML='<p style="text-align:center;font-style:italic;color:#6a5a4a;grid-column:1/-1">No herbs match your search. Try a different query.</p>';
+}
+document.getElementById('herb-search').addEventListener('input',renderHerbs);
+renderHerbs();
+}
+
+function showHerbModal(h){
+if(!state.viewedHerbs.includes(h.n)){state.viewedHerbs.push(h.n);state.herbsViewed=state.viewedHerbs.length;saveState();checkAchievements();}
+const m=document.getElementById('modal-content');
+m.innerHTML=`<button class="modal-close" onclick="document.getElementById('modal-overlay').classList.remove('active')">✖</button>
+<h2>${h.n}</h2>
+<p style="font-style:italic;color:#6a5a4a;margin-bottom:15px">${h.l} — ${h.f}</p>
+<div class="herb-tags" style="margin-bottom:15px"><span class="herb-tag">${h.cat}</span><span class="herb-tag">${h.e} Element</span><span class="herb-tag">${h.z}</span></div>
+<h3>⚗ Key Compounds</h3>
+<div class="compound-list">${h.c.map(c=>`<span class="compound">${c}</span>`).join('')}</div>
+<h3>ðŸ”¬ Pharmacology</h3><p>${h.p}</p>
+<h3>ðŸ§  Neuroscience</h3><p>${h.ns}</p>
+<h3>🌿 Traditional Uses</h3><p>${h.u}</p>
+<h3>âš ï¸ Safety & Interactions</h3><p style="color:var(--crimson)">${h.s}</p>`;
+document.getElementById('modal-overlay').classList.add('active');
+}
+function closeModal(e){if(e.target===e.currentTarget)e.target.classList.remove('active')}
+
+// ===== MIXING LAB =====
+function openMixPicker(slot){
+const m=document.getElementById('modal-content');
+let html='<button class="modal-close" onclick="document.getElementById(\'modal-overlay\').classList.remove(\'active\')">✖</button><h2>Select an Herb</h2>';
+html+='<input type="text" class="search-input" id="mix-search" placeholder="Search herbs..." style="width:100%;margin:15px 0">';
+html+='<div id="mix-herb-list" style="max-height:400px;overflow-y:auto">';
+HERBS.filter(h=>!h.cat.includes('Toxic')).forEach(h=>{
+html+=`<div class="herb-card" style="margin-bottom:8px;padding:12px" onclick="selectMixHerb(${slot},'${h.n.replace(/'/g,"\\'")}')"><div class="herb-name">${h.n}</div><div class="herb-latin">${h.l}</div><span class="herb-tag">${h.cat}</span></div>`;
+});
+html+='</div>';
+m.innerHTML=html;
+document.getElementById('modal-overlay').classList.add('active');
+document.getElementById('mix-search').addEventListener('input',function(){
+const q=this.value.toLowerCase();
+document.querySelectorAll('#mix-herb-list .herb-card').forEach(c=>{
+c.style.display=c.textContent.toLowerCase().includes(q)?'block':'none';
+});
+});
+}
+function selectMixHerb(slot,name){
+mixSlots[slot]=name;
+const slotEl=document.querySelectorAll('.mix-slot')[slot];
+slotEl.textContent=name;
+slotEl.classList.add('filled');
+document.getElementById('modal-overlay').classList.remove('active');
+updateCauldron();
+}
+function updateCauldron(){
+const filled=mixSlots.filter(s=>s).length;
+const liquid=document.getElementById('cauldron-liquid');
+liquid.style.height=(30+filled*14)+'%';
+const colors=['rgba(45,74,34,','rgba(74,14,78,','rgba(139,0,0,','rgba(201,168,76,','rgba(255,107,53,'];
+liquid.style.background=`linear-gradient(180deg,${colors[filled%5]}0.4),${colors[(filled+1)%5]}0.8))`;
+}
+function addBubbles(){
+const c=document.getElementById('cauldron');
+for(let i=0;i<5;i++){
+const b=document.createElement('div');
+b.className='cauldron-bubble';
+const s=Math.random()*8+4;
+b.style.cssText=`width:${s}px;height:${s}px;left:${20+Math.random()*60}%;bottom:${Math.random()*30}%;animation-delay:${Math.random()*3}s;animation-duration:${1.5+Math.random()*2}s`;
+c.appendChild(b);
+}
+}
+function analyzeBlend(){
+const herbs=mixSlots.filter(s=>s).map(name=>HERBS.find(h=>h.n===name)).filter(Boolean);
+if(herbs.length<2){alert('Add at least 2 herbs to analyze a blend!');return;}
+state.blends=(state.blends||0)+1;saveState();checkAchievements();
+
+const allCompounds=[...new Set(herbs.flatMap(h=>h.c))];
+const allCats=[...new Set(herbs.map(h=>h.cat))];
+const allElements=[...new Set(herbs.map(h=>h.e))];
+
+// Simple synergy analysis
+let synergies=[];let warnings=[];
+herbs.forEach(h=>{
+if(h.s.toLowerCase().includes('anticoagulant'))warnings.push(`${h.n} may interact with blood-thinning herbs/medications`);
+if(h.s.toLowerCase().includes('pregnancy'))warnings.push(`${h.n} should be avoided during pregnancy`);
+if(h.s.toLowerCase().includes('sedative')||h.s.toLowerCase().includes('gaba'))synergies.push(`${h.n} enhances relaxation via GABA modulation`);
+});
+// Check for GABA synergy
+const gabaHerbs=herbs.filter(h=>h.p.toLowerCase().includes('gaba')||h.ns.toLowerCase().includes('gaba'));
+if(gabaHerbs.length>=2)synergies.push(`Synergy: ${gabaHerbs.map(h=>h.n).join(' + ')} — combined GABAergic enhancement for superior anxiolytic effect`);
+// Check for anti-inflammatory synergy
+const antiInflam=herbs.filter(h=>h.p.toLowerCase().includes('cox')||h.p.toLowerCase().includes('nf-κb'));
+if(antiInflam.length>=2)synergies.push(`Synergy: ${antiInflam.map(h=>h.n).join(' + ')} — multi-pathway anti-inflammatory action (COX + NF-κB inhibition)`);
+// Check for nootropic synergy
+const nootropic=herbs.filter(h=>h.cat==='Nootropic'||h.ns.toLowerCase().includes('cognitive')||h.ns.toLowerCase().includes('bdnf'));
+if(nootropic.length>=2)synergies.push(`Synergy: ${nootropic.map(h=>h.n).join(' + ')} — enhanced neuroplasticity and cognitive support via multiple mechanisms`);
+// Bioenhancer check
+if(herbs.some(h=>h.cat==='Bioenhancer'))synergies.push(`⚡ Bioenhancer present! Absorption of all compounds dramatically increased.`);
+
+const result=document.getElementById('mix-result');
+result.innerHTML=`<h3 style="font-family:'Cinzel Decorative',serif;font-size:1.3em;margin-bottom:15px">⚗ Blend Analysis</h3>
+<h3>Herbs in Blend</h3><p>${herbs.map(h=>`<strong>${h.n}</strong> (${h.cat})`).join(' â€¢ ')}</p>
+<h3>Combined Compound Profile</h3><div class="compound-list">${allCompounds.map(c=>`<span class="compound">${c}</span>`).join('')}</div>
+<h3>Element Balance</h3><p>${allElements.map(e=>`${e}: ${'â—'.repeat(herbs.filter(h=>h.e===e).length)}`).join(' | ')}</p>
+${synergies.length?`<h3>✨ Synergies Detected</h3><ul>${synergies.map(s=>`<li style="color:var(--forest);margin:5px 0">${s}</li>`).join('')}</ul>`:''}
+${warnings.length?`<h3>âš ï¸ Safety Considerations</h3><ul>${warnings.map(w=>`<li style="color:var(--crimson);margin:5px 0">${w}</li>`).join('')}</ul>`:''}
+<h3>Suggested Preparation</h3><p>${herbs.every(h=>h.cat!=='Toxic')?'This blend can be prepared as a tea infusion (steep 10-15 min in just-boiled water) or as a combined tincture formula. Start with small doses and observe effects for 3-5 days before increasing.':'âš ï¸ This blend contains potentially dangerous herbs. Consult a qualified herbalist.'}</p>`;
+result.classList.add('visible');
+}
+function clearBlend(){
+mixSlots=[null,null,null,null,null];
+document.querySelectorAll('.mix-slot').forEach(s=>{s.textContent='+ Add Herb';s.classList.remove('filled')});
+document.getElementById('mix-result').classList.remove('visible');
+updateCauldron();
+}
+
+// ===== TAROT =====
+function drawTarot(){
+const today=new Date().toDateString();
+let card;
+if(state.tarotDate===today&&state.tarotToday!==null){
+card=TAROT[state.tarotToday];
+}else{
+const idx=Math.floor(Math.random()*TAROT.length);
+state.tarotToday=idx;
+state.tarotDate=today;
+state.tarotDraws=(state.tarotDraws||0)+1;
+saveState();checkAchievements();
+card=TAROT[idx];
+}
+document.getElementById('tarot-symbol').textContent=card.sym;
+document.getElementById('tarot-name').textContent=card.name;
+document.getElementById('tarot-meaning').textContent=card.meaning;
+document.getElementById('tarot-inner').classList.add('flipped');
+document.getElementById('tarot-remedy').style.display='block';
+document.getElementById('remedy-title').textContent=`🌿 Today's Herbal Ally: ${card.herb}`;
+document.getElementById('remedy-text').textContent=card.remedy;
+document.getElementById('remedy-science').textContent=`This pairing connects the archetypal energy of ${card.name} with the pharmacological profile of ${card.herb}, bridging symbolic wisdom and molecular science.`;
+}
+
+// ===== ZODIAC =====
+function initZodiac(){
+const wheel=document.getElementById('zodiac-wheel');
+ZODIAC.forEach((z,i)=>{
+const card=document.createElement('div');
+card.className='zodiac-card';
+card.innerHTML=`<div class="zodiac-symbol">${z.sym}</div><div class="zodiac-name">${z.name}</div><div class="zodiac-dates">${z.dates}</div>`;
+card.onclick=()=>showZodiac(z,i);
+wheel.appendChild(card);
+});
+}
+function showZodiac(z,i){
+if(!state.viewedZodiac)state.viewedZodiac=[];
+if(!state.viewedZodiac.includes(z.name)){state.viewedZodiac.push(z.name);state.zodiacViewed=state.viewedZodiac.length;saveState();checkAchievements();}
+const det=document.getElementById('zodiac-detail');
+const herbDetails=z.herbs.map(name=>{const h=HERBS.find(hb=>hb.n===name);return h?`<div class="herb-card" style="cursor:pointer" onclick='showHerbModal(HERBS.find(h=>h.n==="${name}"))'><div class="herb-name">${name}</div>${h?`<div class="herb-latin">${h.l}</div><span class="herb-tag">${h.cat}</span>`:''}</div>`:`<div class="herb-card"><div class="herb-name">${name}</div></div>`;}).join('');
+det.innerHTML=`<div style="background:var(--bone);border:2px solid var(--gold);border-radius:16px;padding:30px">
+<div style="text-align:center"><span style="font-size:3em">${z.sym}</span><h2 style="font-family:'Cinzel Decorative',serif;margin:10px 0">${z.name}</h2>
+<p style="color:#6a5a4a">${z.dates} â€¢ ${z.planet} â€¢ ${z.element}</p></div>
+<p style="font-family:'Spectral',serif;line-height:1.8;margin:20px 0;text-align:center">${z.desc}</p>
+<h3 style="font-family:'Cinzel',serif;margin:15px 0">Recommended Herbs</h3>
+<div class="herb-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${herbDetails}</div></div>`;
+det.scrollIntoView({behavior:'smooth'});
+}
+
+// ===== AFFIRMATIONS =====
+function initAffirmation(){newAffirmation()}
+function newAffirmation(){
+const a=AFFIRMATIONS[Math.floor(Math.random()*AFFIRMATIONS.length)];
+document.getElementById('affirmation-text').textContent=`"${a.text}"`;
+document.getElementById('affirmation-herb').innerHTML=`🌿 Herbal Ally: <strong>${a.herb}</strong><br><span style="font-size:0.85em;color:#5a4a3a;display:block;margin-top:8px">${a.science}</span>`;
+state.affirmations=(state.affirmations||0)+1;saveState();checkAchievements();
+}
+
+// ===== ACHIEVEMENTS =====
+function initAchievements(){
+checkAchievements();
+renderAchievements();
+}
+function checkAchievements(){
+ACHIEVEMENTS_DEF.forEach(a=>{
+if(!state.achievements)state.achievements=[];
+if(!state.achievements.includes(a.id)&&a.check(state)){
+state.achievements.push(a.id);
+saveState();
+}
+});
+renderAchievements();
+}
+function renderAchievements(){
+const grid=document.getElementById('achievement-grid');
+if(!grid)return;
+grid.innerHTML='';
+ACHIEVEMENTS_DEF.forEach(a=>{
+const unlocked=state.achievements&&state.achievements.includes(a.id);
+const el=document.createElement('div');
+el.className='achievement'+(unlocked?' unlocked':'');
+el.innerHTML=`<div class="achievement-icon">${a.icon}</div><div class="achievement-name">${a.name}</div><div class="achievement-desc">${a.desc}</div>${unlocked?'<div style="color:var(--gold);margin-top:8px;font-family:Cinzel,serif;font-size:0.8em">✦ UNLOCKED ✦</div>':'<div style="color:#999;margin-top:8px;font-size:0.8em">🔒 Locked</div>'}`;
+grid.appendChild(el);
+});
+}
+
+// ===== START =====
+document.addEventListener('DOMContentLoaded',init);
+
+</script>
+<script id="app-logic">
+// Logic integrated above
+</script>
+</body>
+</html>
+

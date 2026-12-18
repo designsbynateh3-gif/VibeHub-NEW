@@ -1,0 +1,10 @@
+# SPA fallback is handled natively by the Worker's static-assets config in
+# wrangler.toml:
+#
+#   [assets]
+#   not_found_handling = "single-page-application"
+#
+# The previous catch-all rewrite (`/*  /index.html  200`) is rejected by
+# Cloudflare Workers static assets with "Infinite loop detected in this rule",
+# because Workers normalise `/index.html` to `/` and back. No rules are needed
+# here; this file is kept so the build output stays consistent.

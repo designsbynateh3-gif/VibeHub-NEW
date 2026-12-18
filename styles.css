@@ -600,105 +600,6 @@ body {
     color: rgba(176, 176, 204, 0.5);
 }
 
-.login-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 12px;
-    background: rgba(157, 80, 187, 0.1);
-    border: 1px solid rgba(157, 80, 187, 0.3);
-    border-radius: var(--radius-md);
-    color: var(--text-main);
-    font-size: 0.9rem;
-    cursor: pointer;
-    transition: all 0.3s;
-}
-
-.login-toggle:hover {
-    background: rgba(157, 80, 187, 0.2);
-    border-color: var(--primary-purple);
-}
-
-.login-toggle input[type="checkbox"] {
-    width: 20px;
-    height: 20px;
-    accent-color: var(--primary-orange);
-    cursor: pointer;
-}
-
-.login-submit {
-    background: linear-gradient(135deg, var(--primary-orange), var(--primary-purple));
-    color: white;
-    border: none;
-    padding: 16px 24px;
-    border-radius: var(--radius-md);
-    font-size: 1rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.3s;
-    box-shadow: 0 4px 20px rgba(255, 157, 0, 0.4);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-}
-
-.login-submit:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 30px rgba(157, 80, 187, 0.5);
-}
-
-.login-submit:active {
-    transform: translateY(0);
-}
-
-.login-footer {
-    text-align: center;
-    margin-top: 24px;
-}
-
-.login-footer a {
-    color: var(--primary-orange);
-    text-decoration: none;
-    font-size: 0.9rem;
-    transition: color 0.3s;
-}
-
-.login-footer a:hover {
-    color: var(--primary-orange-bright);
-}
-
-.login-divider {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    margin: 24px 0;
-    color: var(--text-dim);
-    font-size: 0.8rem;
-}
-
-.login-divider::before,
-.login-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-}
-
-/* --- Admin Badge --- */
-.admin-badge {
-    background: linear-gradient(135deg, var(--accent-pink), var(--accent-cyan));
-    color: white;
-    padding: 4px 10px;
-    border-radius: 20px;
-    font-size: 0.7rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    animation: pulse-glow 2s infinite;
-}
-
 /* --- Updated Reactions --- */
 .reaction-btn.active[data-type="like"] { color: #3b82f6; border-color: #3b82f6; box-shadow: 0 0 10px rgba(59, 130, 246, 0.4); }
 .reaction-btn.active[data-type="dislike"] { color: #64748b; border-color: #64748b; box-shadow: 0 0 10px rgba(100, 116, 139, 0.4); }
@@ -1066,6 +967,8 @@ body {
     flex: 1;
     overflow-y: auto;
     padding-right: 10px;
+    position: relative; /* Contain absolute children like Pseudo OS */
+    height: 100%;
 }
 
 /* --- Profile Design Overhaul --- */
@@ -5572,17 +5475,6 @@ body {
         opacity: 0;
     }
 }
-        opacity: 0;
-    }
-    40% {
-        transform: scale(2.2) translateY(-30px);
-        opacity: 1;
-    }
-    100% {
-        transform: scale(1.7) translateY(-10px);
-        opacity: 0;
-    }
-}
 
 /* Stage Two: Emoji + label float - Smooth continuation */
 .reaction-stage-two {
@@ -9651,3 +9543,715 @@ body {
         height: calc(100vh - 70px);
     }
 }
+
+/* =============================================
+   VIBEHUB OS — Pseudo Operating System Styles
+   ============================================= */
+
+/* --- Boot Screen --- */
+.vhub-os-boot {
+    position: absolute;
+    inset: 0;
+    background: #0a0a12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 101; /* Above desktop */
+    padding: 40px;
+    transition: opacity 0.5s ease;
+    overflow: hidden;
+}
+
+.vhub-os-boot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: 
+        radial-gradient(ellipse at 30% 20%, rgba(157, 80, 187, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 70% 80%, rgba(255, 157, 0, 0.05) 0%, transparent 50%);
+    pointer-events: none;
+}
+
+.vhub-os-boot-fadeout {
+    opacity: 0 !important;
+    pointer-events: none;
+}
+
+.vhub-os-boot-logo {
+    margin-bottom: 30px;
+    animation: vhub-boot-pulse 2s ease-in-out infinite;
+}
+
+.vhub-os-boot-logo-img {
+    width: 80px;
+    height: 80px;
+    object-fit: contain;
+    filter: drop-shadow(0 0 20px rgba(157, 80, 187, 0.6));
+}
+
+@keyframes vhub-boot-pulse {
+    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 20px rgba(157, 80, 187, 0.4)); }
+    50% { transform: scale(1.05); filter: drop-shadow(0 0 30px rgba(157, 80, 187, 0.7)); }
+}
+
+.vhub-os-boot-terminal {
+    width: 100%;
+    max-width: 600px;
+    min-height: 200px;
+    max-height: 300px;
+    overflow-y: auto;
+    font-family: 'Space Mono', 'Courier New', monospace;
+    font-size: 0.85rem;
+    color: #a0a0c0;
+    line-height: 1.8;
+    scrollbar-width: none;
+}
+
+.vhub-os-boot-terminal::-webkit-scrollbar { display: none; }
+
+.vhub-os-boot-line {
+    animation: vhub-line-appear 0.2s ease forwards;
+    opacity: 0;
+}
+
+@keyframes vhub-line-appear {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.boot-ok {
+    color: #22c55e;
+    font-weight: 700;
+    margin-right: 8px;
+}
+
+.vhub-os-boot-progress-wrapper {
+    width: 100%;
+    max-width: 400px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 30px;
+}
+
+.vhub-os-boot-progress {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--primary-purple), var(--primary-orange));
+    border-radius: 4px;
+    transition: width 0.3s ease;
+    box-shadow: 0 0 10px var(--primary-purple-glow);
+}
+
+/* --- Desktop --- */
+.vhub-os-desktop {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: vhub-desktop-fadein 0.6s ease forwards;
+}
+
+@keyframes vhub-desktop-fadein {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.vhub-os-desktop-bg {
+    position: absolute;
+    inset: 0;
+    background: 
+        radial-gradient(ellipse at 20% 30%, rgba(157, 80, 187, 0.1) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 70%, rgba(255, 157, 0, 0.06) 0%, transparent 60%),
+        url('vibehub-os-wallpaper.png') center/cover no-repeat,
+        #08080f;
+    z-index: 0;
+}
+
+.vhub-os-desktop-icons {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 30px;
+    padding: 40px;
+}
+
+.vhub-os-icon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100px;
+    cursor: pointer;
+    user-select: none;
+    padding: 12px 8px;
+    border-radius: 12px;
+    border: 2px solid transparent;
+    transition: all 0.2s ease;
+}
+
+.vhub-os-icon:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.vhub-os-icon-selected {
+    background: rgba(157, 80, 187, 0.15) !important;
+    border-color: rgba(157, 80, 187, 0.4) !important;
+}
+
+.vhub-os-icon-img {
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.8rem;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: all 0.3s ease;
+    position: relative;
+}
+
+.vhub-os-icon:hover .vhub-os-icon-img {
+    transform: scale(1.1);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+}
+
+.vhub-os-icon-label {
+    font-size: 0.75rem;
+    color: #fff;
+    text-align: center;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    max-width: 100px;
+    line-height: 1.3;
+    word-wrap: break-word;
+}
+
+/* Icon Animations */
+.vhub-os-icon-bounce span {
+    display: inline-block;
+    animation: vhub-icon-bounce 2s ease-in-out infinite;
+}
+
+@keyframes vhub-icon-bounce {
+    0%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-8px); }
+    50% { transform: translateY(0); }
+    65% { transform: translateY(-4px); }
+    80% { transform: translateY(0); }
+}
+
+.vhub-os-icon-glow span {
+    display: inline-block;
+    animation: vhub-icon-glow 3s ease-in-out infinite;
+}
+
+@keyframes vhub-icon-glow {
+    0%, 100% { filter: drop-shadow(0 0 4px rgba(255, 200, 50, 0.3)); transform: scale(1); }
+    50% { filter: drop-shadow(0 0 12px rgba(255, 200, 50, 0.7)); transform: scale(1.05); }
+}
+
+/* --- Taskbar --- */
+.vhub-os-taskbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    background: rgba(10, 10, 20, 0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    z-index: 1000;
+    min-height: 48px;
+}
+
+.vhub-os-taskbar-start {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    background: linear-gradient(135deg, rgba(157, 80, 187, 0.3), rgba(255, 157, 0, 0.2));
+    border: 1px solid rgba(157, 80, 187, 0.3);
+    border-radius: 8px;
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.vhub-os-taskbar-start:hover {
+    background: linear-gradient(135deg, rgba(157, 80, 187, 0.5), rgba(255, 157, 0, 0.3));
+    box-shadow: 0 0 15px rgba(157, 80, 187, 0.3);
+}
+
+.vhub-os-taskbar-start-icon {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
+.vhub-os-taskbar-center {
+    flex: 1;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+}
+
+.vhub-os-taskbar-app {
+    padding: 6px 14px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    font-size: 0.8rem;
+    color: #ccc;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vhub-os-taskbar-app.active {
+    background: rgba(157, 80, 187, 0.2);
+    border-color: rgba(157, 80, 187, 0.4);
+    color: #fff;
+}
+
+.vhub-os-taskbar-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    padding: 4px 10px;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vhub-os-taskbar-clock {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: #e0e0e0;
+}
+
+.vhub-os-taskbar-date {
+    font-size: 0.65rem;
+    color: #888;
+}
+
+/* --- Start Menu --- */
+.vhub-os-start-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+}
+
+.vhub-os-start-menu {
+    position: absolute;
+    bottom: 54px;
+    left: 12px;
+    width: 320px;
+    max-height: 400px;
+    overflow-y: auto;
+    background: rgba(12, 12, 22, 0.95);
+    backdrop-filter: blur(25px);
+    -webkit-backdrop-filter: blur(25px);
+    border: 1px solid rgba(157, 80, 187, 0.25);
+    border-radius: 16px;
+    padding: 16px;
+    z-index: 20;
+    transform: translateY(20px);
+    opacity: 0;
+    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5), 0 0 20px rgba(157, 80, 187, 0.1);
+}
+
+.vhub-os-start-menu.vhub-os-start-open {
+    transform: translateY(0);
+    opacity: 1;
+}
+
+.vhub-os-start-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 4px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: var(--primary-purple-bright);
+}
+
+.vhub-os-start-logo {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+.vhub-os-start-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(157, 80, 187, 0.3), transparent);
+    margin: 10px 0;
+}
+
+.vhub-os-start-section-title {
+    font-size: 0.7rem;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    padding: 4px 8px;
+    margin-bottom: 6px;
+}
+
+.vhub-os-start-apps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.vhub-os-start-app-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 10px;
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: left;
+    width: 100%;
+}
+
+.vhub-os-start-app-item:hover {
+    background: rgba(157, 80, 187, 0.15);
+}
+
+.vhub-os-start-app-icon {
+    font-size: 1.6rem;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.vhub-os-start-app-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.vhub-os-start-app-name {
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.vhub-os-start-app-desc {
+    font-size: 0.72rem;
+    color: #888;
+}
+
+.vhub-os-start-exit {
+    color: #ff6b6b;
+}
+
+.vhub-os-start-exit:hover {
+    background: rgba(255, 100, 100, 0.1) !important;
+}
+
+/* --- Fullscreen App Launcher --- */
+.vhub-os-app-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    background: #050505;
+    transform: scale(0.95);
+    opacity: 0;
+    transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.35s ease;
+}
+
+.vhub-os-app-fullscreen.vhub-os-app-open {
+    transform: scale(1);
+    opacity: 1;
+}
+
+.vhub-os-app-fullscreen.vhub-os-app-closing {
+    transform: scale(0.9);
+    opacity: 0;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.vhub-os-app-iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    transition: opacity 0.5s ease;
+}
+
+.vhub-os-app-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    background: #050505;
+    z-index: 2;
+    transition: opacity 0.4s ease;
+}
+
+.vhub-os-app-loading-icon {
+    font-size: 4rem;
+    animation: vhub-app-loading-bounce 1.5s ease-in-out infinite;
+}
+
+@keyframes vhub-app-loading-bounce {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+}
+
+.vhub-os-app-loading-text {
+    font-family: var(--font-body);
+    font-size: 1.1rem;
+    color: #aaa;
+    letter-spacing: 1px;
+}
+
+.vhub-os-app-loading-spinner {
+    width: 36px;
+    height: 36px;
+    border: 3px solid rgba(157, 80, 187, 0.2);
+    border-top: 3px solid var(--primary-purple);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+/* --- Floating Return Button --- */
+.vhub-os-return-btn {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(10, 10, 20, 0.7);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 2px solid rgba(157, 80, 187, 0.4);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    transition: all 0.3s ease;
+    animation: vhub-return-pulse 3s ease-in-out infinite;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+.vhub-os-return-btn:hover {
+    transform: scale(1.15);
+    border-color: var(--primary-purple);
+    box-shadow: 0 0 25px rgba(157, 80, 187, 0.5);
+    background: rgba(157, 80, 187, 0.3);
+}
+
+.vhub-os-return-btn img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+@keyframes vhub-return-pulse {
+    0%, 100% { box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5); }
+    50% { box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), 0 0 15px rgba(157, 80, 187, 0.3); }
+}
+
+/* --- VibeHub OS Mobile Responsive --- */
+@media (max-width: 768px) {
+    .vhub-os-boot {
+        padding: 20px;
+    }
+    
+    .vhub-os-boot-logo-img {
+        width: 60px;
+        height: 60px;
+    }
+    
+    .vhub-os-boot-terminal {
+        font-size: 0.7rem;
+        min-height: 150px;
+        max-height: 220px;
+        line-height: 1.6;
+    }
+    
+    .vhub-os-boot-progress-wrapper {
+        max-width: 280px;
+    }
+
+    .vhub-os-desktop-icons {
+        padding: 15px;
+        gap: 12px;
+        justify-content: center;
+        padding-bottom: 100px; /* Space for mobile nav and taskbar */
+        overflow-y: auto;
+        height: 100%;
+    }
+    
+    .vhub-os-icon {
+        width: 80px;
+        padding: 10px 6px;
+    }
+    
+    .vhub-os-icon-img {
+        width: 52px;
+        height: 52px;
+        font-size: 2rem;
+        border-radius: 14px;
+    }
+    
+    .vhub-os-icon-label {
+        font-size: 0.65rem;
+        max-width: 80px;
+    }
+    
+    /* Tap hint for mobile */
+    .vhub-os-icon::after {
+        content: 'Tap to open';
+        position: absolute;
+        bottom: -4px;
+        font-size: 0.5rem;
+        color: rgba(255,255,255,0.25);
+        opacity: 0;
+        transition: opacity 0.3s;
+        pointer-events: none;
+    }
+    
+    .vhub-os-icon-selected::after {
+        opacity: 1;
+    }
+    
+    /* Taskbar mobile compact */
+    .vhub-os-taskbar {
+        padding: 4px 8px;
+        min-height: 42px;
+        gap: 8px;
+    }
+    
+    .vhub-os-taskbar-start {
+        padding: 5px 10px;
+        font-size: 0.75rem;
+        gap: 5px;
+    }
+    
+    .vhub-os-taskbar-start-icon {
+        width: 16px;
+        height: 16px;
+    }
+    
+    .vhub-os-taskbar-start span {
+        display: none; /* hide "Start" text on mobile, just show icon */
+    }
+    
+    .vhub-os-taskbar-app {
+        font-size: 0.7rem;
+        padding: 4px 10px;
+    }
+    
+    .vhub-os-taskbar-clock {
+        font-size: 0.7rem;
+    }
+    
+    .vhub-os-taskbar-date {
+        font-size: 0.55rem;
+    }
+    
+    .vhub-os-taskbar-right {
+        padding: 2px 6px;
+    }
+    
+    /* Start menu fills more width on mobile */
+    .vhub-os-start-menu {
+        left: 8px;
+        right: 8px;
+        width: auto;
+        bottom: 48px;
+        max-height: 55vh;
+        border-radius: 14px;
+        padding: 14px;
+    }
+    
+    .vhub-os-start-app-item {
+        padding: 10px 8px;
+        gap: 12px;
+    }
+    
+    .vhub-os-start-app-icon {
+        width: 36px;
+        height: 36px;
+        font-size: 1.3rem;
+    }
+    
+    .vhub-os-start-app-name {
+        font-size: 0.85rem;
+    }
+    
+    .vhub-os-start-app-desc {
+        font-size: 0.65rem;
+    }
+    
+    /* Return button positioned above mobile nav */
+    .vhub-os-return-btn {
+        width: 44px;
+        height: 44px;
+        bottom: 15px;
+        left: 15px;
+    }
+    
+    .vhub-os-return-btn img {
+        width: 24px;
+        height: 24px;
+    }
+}
+
+/* Extra small screens */
+@media (max-width: 380px) {
+    .vhub-os-desktop-icons {
+        gap: 10px;
+        padding: 15px 10px;
+    }
+    
+    .vhub-os-icon {
+        width: 72px;
+    }
+    
+    .vhub-os-icon-img {
+        width: 46px;
+        height: 46px;
+        font-size: 1.8rem;
+    }
+    
+    .vhub-os-boot-terminal {
+        font-size: 0.6rem;
+    }
+}
+
+/* Associated Applications Styles */
+.app-card:hover {
+    transform: translateY(-5px);
+    border-color: rgba(157, 80, 187, 0.6) !important;
+    box-shadow: 0 10px 30px rgba(157, 80, 187, 0.25) !important;
+}
+

@@ -1,0 +1,20 @@
+# VibeHub Supabase keep-alive Worker
+#
+# Deploy:  npx wrangler deploy --config workers/supabase-keepalive/wrangler.toml
+# Secrets: npx wrangler secret put SUPABASE_URL       --config workers/supabase-keepalive/wrangler.toml
+#          npx wrangler secret put SUPABASE_ANON_KEY  --config workers/supabase-keepalive/wrangler.toml
+#
+# Secrets are stored in Cloudflare and are never written to this repository.
+
+name = "vibehub-supabase-keepalive"
+main = "index.js"
+compatibility_date = "2026-06-22"
+workers_dev = true
+
+# Every 6 hours. Well inside Supabase's ~7 day inactivity window while keeping
+# request volume negligible.
+[triggers]
+crons = ["17 */6 * * *"]
+
+[observability]
+enabled = true

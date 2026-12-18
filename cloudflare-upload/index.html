@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vibehub | Link Your Mind</title>
+    <meta name="description" content="Futuristic social media platform for linking like-minded vibes.">
+    <link rel="icon" href="https://i.ibb.co/Fqnj3JKp/1000001392.png">
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- Styles -->
+    
+    <!-- PWA -->
+    <meta name="theme-color" content="#050505">
+    <link rel="manifest" href="manifest.json">
+    <!-- Supabase loaded via ES module in services.js -->
+    <!-- <script src="repair.js?v=2"></script> -->
+    <!-- <script src="diagnostic.js?v=2"></script> -->
+  <script type="module" crossorigin src="./assets/index-CfZe6tWL.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BXp0_yxH.css">
+</head>
+<body>
+    <!-- Loading Screen -->
+<div id="loading-screen">
+    <div class="starfield" id="starfield"></div>
+    <div class="nebula nebula-1"></div>
+    <div class="nebula nebula-2"></div>
+    <div class="loading-content">
+        <div class="loading-logo-wrapper">
+            <img src="https://i.ibb.co/Fqnj3JKp/1000001392.png" class="loading-logo">
+        </div>
+        <div class="loading-circle"></div>
+        <div class="loading-timer">
+            <p class="timer-label">Loading Consciousness</p>
+            <div class="timer-bar">
+                <div class="timer-fill" id="timer-fill"></div>
+            </div>
+        </div>
+    </div>
+    <div class="particles-container" id="loading-particles"></div>
+</div>
+
+    <!-- Particle Background -->
+<div id="particle-background"></div>
+
+<!-- Login Particles -->
+<div id="login-particles"></div>
+
+<!-- Login Screen -->
+<div id="login-screen" style="opacity: 0; visibility: hidden;">
+    <div class="login-content glass-panel" style="border: 2px solid rgba(157, 80, 187, 0.3); box-shadow: 0 0 50px rgba(157, 80, 187, 0.2);">
+        <div class="login-header">
+            <div class="login-logo">
+                <div class="login-logo-glow"></div>
+                <img src="https://i.ibb.co/Fqnj3JKp/1000001392.png" alt="Vibehub Logo">
+            </div>
+            <h1 class="login-title">Vibehub</h1>
+            <p class="login-subtitle">Link Your Mind</p>
+        </div>
+
+        <div class="login-form" id="auth-form-container">
+            <!-- Login Form (default) -->
+            <form id="login-form-view" onsubmit="event.preventDefault(); window.App.handleLogin();">
+                <div class="login-toggle">
+                    <input type="checkbox" id="admin-toggle">
+                    <label for="admin-toggle">I am an Admin</label>
+                </div>
+                <input type="email" id="login-email" class="login-input" placeholder="Email Address" required onkeydown="if(event.key==='Enter')window.App.handleLogin()">
+                <input type="password" id="login-password" class="login-input" placeholder="Password" required onkeydown="if(event.key==='Enter')window.App.handleLogin()">
+                <button type="submit" class="login-submit">
+                    <span>✨</span> Enter The Pulse
+                </button>
+                <div class="login-footer">
+                    <a href="javascript:void(0)" onclick="window.App.showSignupForm()">Need an account? Register</a>
+                </div>
+            </form>
+            <!-- Signup Form (hidden by default) -->
+            <form id="signup-form-view" style="display:none" onsubmit="event.preventDefault(); window.App.handleRegister();">
+                <input type="text" id="signup-name" class="login-input" placeholder="Display Name" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
+                <input type="text" id="signup-username" class="login-input" placeholder="Username (no spaces)" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
+                <input type="email" id="signup-email" class="login-input" placeholder="Email Address" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
+                <input type="password" id="signup-password" class="login-input" placeholder="Password (min 6 chars)" required onkeydown="if(event.key==='Enter')window.App.handleRegister()">
+                <button type="submit" class="login-submit">
+                    <span>🚀</span> Create Identity
+                </button>
+                <div class="login-footer">
+                    <a href="javascript:void(0)" onclick="window.App.showLoginForm()">Already linked? Login</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+    <!-- App Shell -->
+    <div id="app" class="hidden">
+        <!-- Top Bar with Hamburger Menu (Mobile Only) -->
+        <div id="top-bar" class="mobile-only">
+            <div class="top-bar-logo">
+                <img src="https://i.ibb.co/Fqnj3JKp/1000001392.png" alt="Vibehub">
+                <span>Vibehub</span>
+            </div>
+            <button id="hamburger-menu-btn" class="hamburger-btn" onclick="window.App.toggleMobileMenu()" aria-label="Menu">
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+            </button>
+        </div>
+
+        <!-- Main Navigation (Mobile Bottom / Desktop Sidebar) -->
+        <nav id="main-nav" class="glass-panel">
+            <div class="nav-logo desktop-only">
+                <img src="https://i.ibb.co/Fqnj3JKp/1000001392.png" alt="Vibehub">
+                <span>Vibehub</span>
+            </div>
+            <div class="nav-links mobile-nav-links">
+                <button class="nav-link" data-view="home" title="Home">
+                    <span class="icon">🏠</span><span class="label">Home</span>
+                </button>
+                <button class="nav-link" data-view="communities" title="Communities">
+                    <span class="icon">👥</span><span class="label">Vibes</span>
+                </button>
+                <button class="nav-link vibe-out-nav-btn" onclick="window.App.showCreatePostModal()" title="Vibe Out">
+                    <span class="vibe-out-icon">🧠</span>
+                    <span class="label vibe-label">Vibe</span>
+                </button>
+                <button class="nav-link" data-view="vibestream" title="VibeStream">
+                    <span class="icon">📺</span><span class="label">Live</span>
+                </button>
+                <button class="nav-link" data-view="profile" title="Profile">
+                    <span class="icon">👤</span><span class="label">Profile</span>
+                </button>
+            </div>
+            <!-- Desktop only extra links -->
+            <div class="nav-links desktop-only" style="margin-top:auto; overflow-y:auto; overflow-x:hidden;">
+                <button class="nav-link" data-view="home" title="Home">
+                    <span class="icon">🏠</span><span class="label">Home</span>
+                </button>
+                <button class="nav-link" data-view="communities" title="Communities">
+                    <span class="icon">👥</span><span class="label">Vibes</span>
+                </button>
+                <button class="nav-link" data-view="debate" title="Debate">
+                    <span class="icon">🗳️</span><span class="label">Debate</span>
+                </button>
+                <button class="nav-link" data-view="gameroom" title="GameHub">
+                    <span class="icon">🎮</span><span class="label">GameHub</span>
+                </button>
+                <button class="nav-link" data-view="syncrooms" title="Sync Rooms">
+                    <span class="icon">💬</span><span class="label">Sync Rooms</span>
+                </button>
+                <button class="nav-link" data-view="friends" title="Friends">
+                    <span class="icon">🤝</span><span class="label">Connections</span>
+                </button>
+                <button class="nav-link" data-view="vibematch" title="Vibe Match">
+                    <span class="icon">⚡</span><span class="label">Vibe Match</span>
+                </button>
+                <button class="nav-link" data-view="applications" title="Applications">
+                    <span class="icon">💻</span><span class="label">Apps</span>
+                </button>
+                <button class="nav-link" data-view="search" title="Search">
+                    <span class="icon">🔍</span><span class="label">Search</span>
+                </button>
+                <button class="nav-link" data-view="notifications" title="Notifications">
+                    <span class="icon">🔔</span><span class="label">Alerts</span>
+                    <span class="badge hidden" id="notif-badge">0</span>
+                </button>
+                <button class="nav-link" data-view="messages" title="Messages">
+                    <span class="icon">✉️</span><span class="label">Messages</span>
+                </button>
+                <button class="nav-link" data-view="rules" title="Rules">
+                    <span class="icon">📜</span><span class="label">Rules</span>
+                </button>
+                <button class="nav-link" data-view="settings" title="Settings">
+                    <span class="icon">⚙️</span><span class="label">Settings</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Mobile Sidebar Menu (Slide-in) -->
+        <div id="mobile-sidebar" class="hidden">
+            <div class="mobile-sidebar-backdrop" onclick="window.App.toggleMobileMenu()"></div>
+            <div class="mobile-sidebar-content glass-panel">
+                <!-- User Mini Profile -->
+                <div class="sidebar-user-profile" id="sidebar-user-profile">
+                    <div class="sidebar-user-avatar-container">
+                        <div class="sidebar-user-aura" id="sidebar-user-aura"></div>
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=default" 
+                             class="sidebar-user-avatar" 
+                             id="sidebar-user-avatar"
+                             alt="Profile">
+                    </div>
+                    <div class="sidebar-user-info">
+                        <h4 class="sidebar-user-name" id="sidebar-user-name">Loading...</h4>
+                        <p class="sidebar-user-handle" id="sidebar-user-handle">@user</p>
+                        <div class="sidebar-user-stats">
+                            <span id="sidebar-posts-count">0 posts</span>
+                            <span>•</span>
+                            <span id="sidebar-connections-count">0 connections</span>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="close-sidebar-btn" onclick="window.App.toggleMobileMenu()">✕</button>
+                
+                <div class="mobile-sidebar-scroll">
+                    <!-- Core Navigation -->
+                    <div class="sidebar-section">
+                        <h5 class="sidebar-section-title">Core</h5>
+                        <div class="mobile-sidebar-links">
+                            <button class="sidebar-link active" data-view="home" onclick="window.App.navigate('home'); window.App.toggleMobileMenu();">
+                                <span class="icon">🏠</span> Home
+                            </button>
+                            <button class="sidebar-link" data-view="search" onclick="window.App.navigate('search'); window.App.toggleMobileMenu();">
+                                <span class="icon">🔍</span> Search
+                            </button>
+                            <button class="sidebar-link" data-view="notifications" onclick="window.App.navigate('notifications'); window.App.toggleMobileMenu();">
+                                <span class="icon">🔔</span> Notifications
+                                <span class="sidebar-badge hidden" id="sidebar-notif-badge">0</span>
+                            </button>
+                            <button class="sidebar-link" data-view="messages" onclick="window.App.navigate('messages'); window.App.toggleMobileMenu();">
+                                <span class="icon">✉️</span> Messages
+                            </button>
+                            <button class="sidebar-link" data-view="profile" onclick="window.App.navigate('profile'); window.App.toggleMobileMenu();">
+                                <span class="icon">👤</span> Profile
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Platform Features -->
+                    <div class="sidebar-section">
+                        <h5 class="sidebar-section-title">Platform</h5>
+                        <div class="mobile-sidebar-links">
+                            <button class="sidebar-link" data-view="friends" onclick="window.App.navigate('friends'); window.App.toggleMobileMenu();">
+                                <span class="icon">🤝</span> Friends
+                            </button>
+                            <button class="sidebar-link" data-view="syncrooms" onclick="window.App.navigate('syncrooms'); window.App.toggleMobileMenu();">
+                                <span class="icon">💬</span> Sync Rooms
+                            </button>
+                            <button class="sidebar-link" data-view="communities" onclick="window.App.navigate('communities'); window.App.toggleMobileMenu();">
+                                <span class="icon">👥</span> Communities
+                            </button>
+                            <button class="sidebar-link" data-view="debate" onclick="window.App.navigate('debate'); window.App.toggleMobileMenu();">
+                                <span class="icon">🗳️</span> Debate Rooms
+                            </button>
+                            <button class="sidebar-link" data-view="gameroom" onclick="window.App.navigate('gameroom'); window.App.toggleMobileMenu();">
+                                <span class="icon">🎮</span> GameHub
+                            </button>
+                            <button class="sidebar-link" data-view="vibematch" onclick="window.App.navigate('vibematch'); window.App.toggleMobileMenu();">
+                                <span class="icon">⚡</span> Vibe Match
+                            </button>
+                            <button class="sidebar-link" data-view="applications" onclick="window.App.navigate('applications'); window.App.toggleMobileMenu();">
+                                <span class="icon">💻</span> Applications
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- System -->
+                    <div class="sidebar-section">
+                        <h5 class="sidebar-section-title">System</h5>
+                        <div class="mobile-sidebar-links">
+                            <button class="sidebar-link" data-view="settings" onclick="window.App.navigate('settings'); window.App.toggleMobileMenu();">
+                                <span class="icon">⚙️</span> Settings
+                            </button>
+                            <button class="sidebar-link" data-view="rules" onclick="window.App.navigate('rules'); window.App.toggleMobileMenu();">
+                                <span class="icon">📜</span> Rules
+                            </button>
+                            <button class="sidebar-link" data-view="help" onclick="window.App.showToast('Help & Support coming soon!'); window.App.toggleMobileMenu();">
+                                <span class="icon">❓</span> Help
+                            </button>
+                            <button class="sidebar-link" id="sidebar-admin-link" data-view="admin" onclick="window.App.navigate('admin'); window.App.toggleMobileMenu();" style="display: none;">
+                                <span class="icon">🔑</span> Admin Panel
+                            </button>
+                            <button class="sidebar-link logout-link" onclick="window.App.handleLogout();">
+                                <span class="icon">🚪</span> Logout
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Area -->
+        <main id="content-area">
+            <div id="view-container">
+                <!-- Views will be injected here -->
+            </div>
+        </main>
+
+        <!-- Desktop Floating Vibe Out Button (Hidden on Mobile) -->
+        <button id="vibe-out-btn" class="vibe-out-fab desktop-only" onclick="window.App.showCreatePostModal()">
+            <span class="vibe-text">Vibe</span>
+            <span class="brain-icon">🧠</span>
+            <span class="out-text">Out</span>
+        </button>
+
+        <!-- Admin Entry (Hidden/Small in Footer area) -->
+        <footer id="app-footer">
+            <button id="admin-trigger" title="Admin Access">🔑</button>
+        </footer>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-container" class="hidden">
+        <div class="modal-backdrop"></div>
+        <div id="modal-content" class="glass-panel"></div>
+    </div>
+
+    <!-- Scripts -->
+</body>
+</html>

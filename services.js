@@ -5,6 +5,14 @@
 
 // FIXED: Import createClient normally — Vite bundles this from node_modules
 import { createClient } from '@supabase/supabase-js';
+import {
+    createResilientFetch,
+    createHealthProbe,
+    supabaseStatus,
+    publicCache,
+    postDraft,
+    isNetworkError
+} from './resilience.js';
 
 // FIXED: Standard Vite env var pattern
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -14,7 +22,38 @@ if (!supabaseUrl || !supabaseAnonKey) {
     console.error('Supabase env vars missing. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to GitHub Actions secrets.');
 }
 
-export const supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
+// All Supabase traffic goes through a resilient fetch wrapper so a paused or
+// unreachable project is detected once, globally, instead of failing each call.
+export const supabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { fetch: createResilientFetch() }
+});
+
+// Wire the availability probe the status manager uses for reconnect attempts.
+supabaseStatus.registerProbe(createHealthProbe({ url: supabaseUrl, anonKey: supabaseAnonKey }));
+
+// Re-export so the UI layer has a single import point.
+export { supabaseStatus, publicCache, postDraft, isNetworkError };
+
+/**
+ * One-shot availability check. Called once at boot and whenever a request
+ * fails; it is not a polling loop.
+ */
+export async function checkSupabaseHealth() {
+    return supabaseStatus.probeNow();
+}
+
+/**
+ * Error shape thrown when a write could not be confirmed by Supabase.
+ * The UI uses `code` to show an accurate message instead of a raw stack trace.
+ */
+export class UnconfirmedWriteError extends Error {
+    constructor(message, cause) {
+        super(message);
+        this.name = 'UnconfirmedWriteError';
+        this.code = 'WRITE_NOT_CONFIRMED';
+        this.cause = cause;
+    }
+}
 
 // --- VALIDATION HELPERS ---
 export function validateEmail(email) {
@@ -267,9 +306,24 @@ export class DataService {
                 .single();
 
             if (postError) throw postError;
+
+            // A post is only reported as published when Supabase echoes the row
+            // back. A silent/partial response is treated as an unconfirmed write.
+            if (!postData || !postData.id) {
+                throw new UnconfirmedWriteError('Supabase did not confirm the new post.');
+            }
+
+            // The cached feed is now outdated — drop it so the next read is live.
+            publicCache.clear('feed');
+            publicCache.clear('trending');
+
             return this.formatPost(postData);
         } catch (error) {
             console.error('Error adding post:', error);
+            // Tag availability problems so callers can offer a retry/draft path.
+            if (isNetworkError(error) && !error.code) {
+                error.isAvailabilityFailure = true;
+            }
             throw error;
         }
     }
@@ -299,10 +353,12 @@ export class DataService {
             
             if (error) {
                 console.error('Error with joined query:', error);
-                return [];
+                return this.getCachedFeed('feed');
             }
 
             if (!posts || posts.length === 0) {
+                // A genuinely empty feed is still a successful read.
+                publicCache.set('feed', []);
                 return [];
             }
             
@@ -335,12 +391,31 @@ export class DataService {
             
             // Sort by engagement score (highest first)
             validPosts.sort((a, b) => b.engagementScore - a.engagementScore);
-            
-            return validPosts.map(post => this.formatPost(post));
+
+            const formatted = validPosts.map(post => this.formatPost(post));
+
+            // Cache public feed content so the app stays browsable during an
+            // outage. Never contains private data.
+            publicCache.set('feed', formatted);
+
+            return formatted;
         } catch (error) {
             console.error('Error getting posts:', error);
-            return [];
+            return this.getCachedFeed('feed');
         }
+    }
+
+    /**
+     * Read-only fallback for public feed content. Falls back to the last
+     * successfully loaded public posts (marked as cached) so the feed stays
+     * usable when Supabase is paused or unreachable.
+     */
+    getCachedFeed(key = 'feed') {
+        const cached = publicCache.get(key);
+        if (!cached || !Array.isArray(cached.data) || cached.data.length === 0) return [];
+
+        console.warn(`[VibeHub] Serving cached public ${key} (age ${Math.round(cached.ageMs / 60000)}m).`);
+        return cached.data.map(post => ({ ...post, _fromCache: true, _cachedAt: cached.ts, _cacheStale: cached.stale }));
     }
 
     async getComments(postId, parentId = null, limit = 50, offset = 0) {
@@ -671,23 +746,6 @@ export class DataService {
         } catch (error) {
             console.error('Error updating profile:', error);
             throw error;
-        }
-    }
-
-    // Get user by ID
-    async getUserById(userId) {
-        try {
-            const { data, error } = await supabaseClient
-                .from('users')
-                .select('*')
-                .eq('id', userId)
-                .single();
-
-            if (error) throw error;
-            return data;
-        } catch (error) {
-            console.error('Error getting user:', error);
-            return null;
         }
     }
 
@@ -1076,8 +1134,8 @@ export class DataService {
                 .limit(limit);
             
             if (error) throw error;
-            
-            return posts?.map(post => ({
+
+            const formatted = posts?.map(post => ({
                 id: post.id,
                 content: post.content,
                 media: post.media,
@@ -1089,9 +1147,12 @@ export class DataService {
                 reactions: post.reactions || {},
                 engagement: post.engagement || 0
             })) || [];
+
+            if (formatted.length > 0) publicCache.set('trending', formatted);
+            return formatted;
         } catch (error) {
             console.error('Error getting trending posts:', error);
-            return [];
+            return this.getCachedFeed('trending');
         }
     }
 
@@ -1211,6 +1272,27 @@ export class VideoService {
             return [];
         }
     }
+
+    async createStream(userId, title, description = '') {
+        try {
+            const { data, error } = await supabaseClient
+                .from('videos')
+                .insert({
+                    user_id: userId,
+                    title,
+                    description,
+                    is_live: true
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error creating stream:', error);
+            throw error;
+        }
+    }
 }
 
 // --- CHAT SERVICE (Sync Rooms & DMs) ---
@@ -1219,8 +1301,9 @@ export class ChatService {
         try {
             const { data: rooms, error } = await supabaseClient
                 .from('sync_spaces')
-                .select(`, creator_id:users (id, username, name)`)
-                .order('name');
+                .select(`*, owner:users (id, username, name)`)
+                .eq('is_active', true)
+                .order('created_at', { ascending: false });
 
             if (error) throw error;
             return rooms || [];
@@ -1255,11 +1338,15 @@ export class ChatService {
 
     async sendSyncRoomMessage(roomId, senderId, content) {
         try {
+            const { data: user } = await supabaseClient.from('users').select('username, avatar_url').eq('id', senderId).single();
+            
             const { data, error } = await supabaseClient
                 .from('sync_messages')
                 .insert({
                     room_id: roomId,
                     sender_id: senderId,
+                    username: user?.username || 'Anonymous',
+                    user_avatar: user?.avatar_url || '',
                     content
                 })
                 .select()
@@ -1271,6 +1358,37 @@ export class ChatService {
             console.error('Error sending sync room message:', error);
             throw error;
         }
+    }
+
+    async getSyncRoomMessages(roomId) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('sync_messages')
+                .select('*')
+                .eq('room_id', roomId)
+                .order('created_at', { ascending: true })
+                .limit(100);
+
+            if (error) throw error;
+            return data || [];
+        } catch (error) {
+            console.error('Error getting sync room messages:', error);
+            return [];
+        }
+    }
+
+    subscribeToSyncRoom(roomId, callback) {
+        return supabaseClient
+            .channel(`sync_room:${roomId}`)
+            .on('postgres_changes', {
+                event: 'INSERT',
+                schema: 'public',
+                table: 'sync_messages',
+                filter: `room_id=eq.${roomId}`
+            }, (payload) => {
+                callback(payload.new);
+            })
+            .subscribe();
     }
 
     async getMessages(userId, partnerId = null) {
@@ -1956,6 +2074,80 @@ export class PrivacyService {
 // --- MESSAGING SERVICE ---
 export class MessagingService {
     constructor() {}
+
+    async getOrCreateConversation(participants) {
+        try {
+            // Sort participants to ensure consistent conversation ID lookup
+            const sortedParticipants = [...participants].sort();
+
+            // Fetch all conversations, then manually filter participants client-side
+            const { data: allConversations, error: convError } = await supabaseClient
+                .from('conversations')
+                .select(`
+                    id,
+                    participants:conversation_participants(user_id)
+                `);
+
+            if (convError) throw convError;
+
+            // Manually filter to ensure all participants match exactly
+            const matchedConversation = (allConversations || []).find(conv => {
+                const convParticipants = conv.participants.map(p => p.user_id).sort();
+                return JSON.stringify(convParticipants) === JSON.stringify(sortedParticipants);
+            });
+
+            if (matchedConversation) {
+                return matchedConversation.id;
+            }
+
+            // If no existing conversation, create a new one
+            const { data: newConversation, error: createConvError } = await supabaseClient
+                .from('conversations')
+                .insert({})
+                .select('id')
+                .single();
+
+            if (createConvError) throw createConvError;
+
+            // Add participants to the new conversation
+            const participantInserts = sortedParticipants.map(userId => ({
+                conversation_id: newConversation.id,
+                user_id: userId
+            }));
+
+            const { error: participantError } = await supabaseClient
+                .from('conversation_participants')
+                .insert(participantInserts);
+
+            if (participantError) throw participantError;
+
+            return newConversation.id;
+
+        } catch (error) {
+            console.error('Error getting or creating conversation:', error);
+            throw error;
+        }
+    }
+
+    async sendMessage(conversationId, senderId, content) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('messages')
+                .insert({
+                    conversation_id: conversationId,
+                    sender_id: senderId,
+                    content: content
+                })
+                .select('*')
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error sending message:', error);
+            throw error;
+        }
+    }
 
     async getConversations(userId) {
         try {
@@ -3086,6 +3278,84 @@ export class DebateService {
             throw error;
         }
     }
+
+    async voteDebateComment(commentId, userId, vote) {
+        try {
+            const { data, error } = await supabaseClient
+                .from('debate_comment_votes')
+                .upsert({
+                    comment_id: commentId,
+                    user_id: userId,
+                    vote: vote
+                }, {
+                    onConflict: 'comment_id,user_id'
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error voting on debate comment:', error);
+            throw error;
+        }
+    }
+
+    async closeDebateRoom(debateId, userId) {
+        try {
+            // Verify the user is the debate creator
+            const { data: debate, error: fetchError } = await supabaseClient
+                .from('debate_rooms')
+                .select('created_by')
+                .eq('id', debateId)
+                .single();
+
+            if (fetchError) throw fetchError;
+            if (!debate) throw new Error('Debate not found');
+            if (debate.created_by !== userId) throw new Error('Only the debate creator can close this debate');
+
+            const { data, error } = await supabaseClient
+                .from('debate_rooms')
+                .update({ is_active: false })
+                .eq('id', debateId)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return data;
+        } catch (error) {
+            console.error('Error closing debate room:', error);
+            throw error;
+        }
+    }
+
+    async getDebateCommentVoteCounts(commentIds) {
+        try {
+            if (!commentIds || commentIds.length === 0) return {};
+
+            const { data, error } = await supabaseClient
+                .from('debate_comment_votes')
+                .select('comment_id, vote')
+                .in('comment_id', commentIds);
+
+            if (error) throw error;
+
+            // Aggregate into { comment_id: { upvotes, downvotes, score } }
+            const voteMap = {};
+            (data || []).forEach(v => {
+                if (!voteMap[v.comment_id]) {
+                    voteMap[v.comment_id] = { upvotes: 0, downvotes: 0, score: 0 };
+                }
+                if (v.vote === 1) voteMap[v.comment_id].upvotes++;
+                else voteMap[v.comment_id].downvotes++;
+                voteMap[v.comment_id].score += v.vote;
+            });
+            return voteMap;
+        } catch (error) {
+            console.error('Error getting debate comment vote counts:', error);
+            return {};
+        }
+    }
 }
 
 // --- PROFILE ENHANCED SERVICE ---
@@ -3180,6 +3450,69 @@ export class ProfileService {
     // ============================================
     // FRIENDSHIP STATUS
     // ============================================
+
+    async uploadAvatar(userId, file) {
+        try {
+            if (!file) throw new Error('No file provided for avatar upload.');
+
+            const fileExt = file.name.split('.').pop().toLowerCase();
+            const filePath = `${userId}/avatar.${fileExt}`; // e.g., 'user_id/avatar.png'
+
+            // Fetch current avatar_url to delete old one later
+            const { data: userData, error: userError } = await supabaseClient
+                .from('users')
+                .select('avatar_url')
+                .eq('id', userId)
+                .single();
+
+            if (userError) console.warn('Could not fetch user avatar_url for deletion:', userError.message);
+
+            // Upload new avatar
+            const { error: uploadError } = await supabaseClient.storage
+                .from('avatars')
+                .upload(filePath, file, {
+                    cacheControl: '3600', // Cache for 1 hour
+                    upsert: true,        // Overwrite if file with same path exists
+                    contentType: file.type // Set content type
+                });
+
+            if (uploadError) throw uploadError;
+
+            // Get public URL of the uploaded avatar
+            const { data: publicUrlData } = supabaseClient.storage
+                .from('avatars')
+                .getPublicUrl(filePath);
+
+            const newAvatarUrl = publicUrlData.publicUrl;
+
+            // Update user's profile with the new avatar_url
+            const { error: updateError } = await supabaseClient
+                .from('users')
+                .update({ avatar_url: newAvatarUrl })
+                .eq('id', userId);
+
+            if (updateError) throw updateError;
+
+            // Delete old avatar if it exists and is different from the new one
+            if (userData?.avatar_url && userData.avatar_url !== newAvatarUrl) {
+                // Extract the path from the old avatar_url
+                const oldFilePath = userData.avatar_url.split('/public/avatars/')[1];
+                if (oldFilePath) {
+                    const { error: deleteError } = await supabaseClient.storage
+                        .from('avatars')
+                        .remove([oldFilePath]);
+
+                    if (deleteError) console.warn('Error deleting old avatar:', deleteError.message);
+                }
+            }
+
+            return newAvatarUrl;
+
+        } catch (error) {
+            console.error('Error uploading avatar:', error);
+            throw error;
+        }
+    }
 
     async getFriendshipStatus(userId, otherUserId) {
         try {

@@ -7,3 +7,8 @@ node_modules/
 *.mocked
 *.mock
 dist/
+
+# Worker-local secrets (secrets live in Cloudflare, never in the repo)
+.dev.vars
+**/.dev.vars
+.wrangler/

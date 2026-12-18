@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: '/vibehub/',
+  base: './',
   build: {
     outDir: 'dist',
     target: 'es2020',

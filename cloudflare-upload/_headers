@@ -1,0 +1,26 @@
+/*
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# No CSP is set on purpose: the app shell, the bundled Apps pages and the
+# ecosystem WebViews must keep working unchanged. External apps are opened with
+# normal HTTPS navigation (never framed), so this affects VibeHub pages only.
+
+# The app shell must always be revalidated so a new deploy is picked up
+# immediately, while hashed build assets can be cached aggressively.
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/service-worker.js
+  Cache-Control: no-cache, must-revalidate
+
+/manifest.json
+  Cache-Control: public, max-age=3600
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/Applications/*
+  Cache-Control: public, max-age=3600

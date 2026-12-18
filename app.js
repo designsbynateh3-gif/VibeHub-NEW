@@ -6,6 +6,7 @@
 
 import { AuthService, DataService, VideoService, ChatService, AdminService, FriendsService, MessagingService, NotificationsService, VibeSignalsService, DebateService, ProfileService, VibeRoomService, supabaseClient, validateEmail, validateUsername, validatePassword } from './services.js';
 import Components from './components.js';
+import { supabaseStatus, postDraft, isNetworkError } from './resilience.js';
 
 // --- APP STATE ---
 const State = {
@@ -20,6 +21,66 @@ const State = {
     navStack: [],
     modalOpen: false
 };
+
+// --- ROUTE TABLE ---
+// Every view the shell knows how to render. Unknown values resolve gracefully
+// (friendly fallback + URL normalisation) instead of producing an error page.
+const KNOWN_ROUTES = new Set([
+    'home', 'vibestream', 'syncrooms', 'communities', 'debate', 'gameroom',
+    'search', 'applications', 'notifications', 'messages', 'profile',
+    'settings', 'rules', 'login', 'register', 'admin', 'friends', 'vibematch'
+]);
+
+// Views that are only meaningful while signed in. Requesting one of these
+// while logged out falls back to the login screen rather than erroring.
+const AUTH_ROUTES = new Set([
+    'home', 'notifications', 'messages', 'profile', 'settings', 'friends',
+    'vibematch', 'syncrooms', 'admin', 'vibestream', 'gameroom', 'communities', 'debate'
+]);
+
+/** True when the app can render this view. */
+function isValidView(view) {
+    return typeof view === 'string' && KNOWN_ROUTES.has(view);
+}
+
+/**
+ * Parse the current hash into { view, param }.
+ * Supports `#home` and `#profile/<userId>`.
+ */
+function parseHashRoute(hash = (typeof window !== 'undefined' ? window.location.hash : '')) {
+    const cleaned = String(hash || '').replace(/^#/, '').replace(/^\/+/, '').split('?')[0];
+    if (!cleaned) return null;
+    const [rawView, ...rest] = cleaned.split('/');
+    const view = rawView.toLowerCase();
+    return { view, param: rest.join('/') || null };
+}
+
+/** Build the canonical hash for a view (+ optional profile id). */
+function buildHash(view, param) {
+    if (view === 'profile' && param) return `#profile/${encodeURIComponent(param)}`;
+    return `#${view}`;
+}
+
+/**
+ * Embedded WebViews (e.g. Android WebView wrappers) frequently block
+ * `target="_blank"` window creation. Detect those contexts so app links can
+ * open in place instead of silently failing.
+ */
+function isEmbeddedOrStandalone() {
+    try {
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+        const androidWebView = /Android/i.test(ua) && (/;\s?wv\)/.test(ua) || /\bwv\b/.test(ua));
+        const iosWebView = /iPhone|iPad|iPod/i.test(ua) && !/Safari/i.test(ua);
+        const standalone =
+            (typeof window !== 'undefined' &&
+                window.matchMedia &&
+                window.matchMedia('(display-mode: standalone)').matches) ||
+            (typeof navigator !== 'undefined' && navigator.standalone === true);
+        return Boolean(androidWebView || iosWebView || standalone);
+    } catch {
+        return false;
+    }
+}
 
 // --- CORE APP CLASS ---
 class VibeApp {
@@ -53,37 +114,249 @@ class VibeApp {
         console.log('Vibehub Initializing...');
         window.triggerReactionPopup = this.triggerReactionPopup.bind(this);
 
-        this.showLoadingScreen();
+        try {
+            this.showLoadingScreen();
 
-        // Setup offline detection
-        this.setupOfflineDetection();
+            // Setup offline detection
+            this.setupOfflineDetection();
 
-        if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
-            navigator.serviceWorker.register('./service-worker.js')
-                .catch(err => console.log('Service Worker registration failed:', err));
-        }
+            // Catch anything that would otherwise blank the app or surface a
+            // raw framework error to the user.
+            this.setupGlobalErrorHandlers();
 
-        this.setupEventListeners();
-
-        // FIXED: checkSession now returns the full profile (with role from users table)
-        const profile = await this.services.auth.checkSession();
-        if (profile) {
-            State.user = profile;
-        }
-
-        // Setup realtime subscriptions
-        this.setupRealtime();
-        
-        // Initialize particle background
-        this.initParticleBackground();
-
-        setTimeout(() => {
-            if (State.user) {
-                this.transitionToApp();
-            } else {
-                this.transitionToLogin();
+            if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .catch(err => console.log('Service Worker registration failed:', err));
             }
-        }, 2000);
+
+            this.setupEventListeners();
+
+            // Availability watch + one lightweight boot-time health check.
+            this.setupResilience();
+
+            // FIXED: checkSession now returns the full profile (with role from users table)
+            // Wrapped so an unreachable/paused Supabase project can never block
+            // the app from booting.
+            let profile = null;
+            try {
+                profile = await this.services.auth.checkSession();
+            } catch (sessionErr) {
+                console.warn('Session restore failed (continuing signed out):', sessionErr);
+            }
+
+            if (profile) {
+                State.user = profile;
+            }
+
+            // Setup realtime subscriptions
+            this.setupRealtime();
+
+            // Initialize particle background
+            this.initParticleBackground();
+        } catch (err) {
+            // Even a hard boot failure must leave a usable screen behind.
+            console.error('VibeHub init error:', err);
+            this.handleUnexpectedError(err);
+        } finally {
+            setTimeout(() => {
+                if (State.user) {
+                    this.transitionToApp();
+                } else {
+                    this.transitionToLogin();
+                }
+            }, 2000);
+        }
+    }
+
+    // --- RESILIENCE / ERROR BOUNDARY ---
+
+    setupGlobalErrorHandlers() {
+        window.addEventListener('error', (event) => {
+            // Resource load failures (img/script) also land here — log them but
+            // don't interrupt the session with a toast for every 404 asset.
+            const isResourceError = event && event.target && event.target !== window;
+            if (isResourceError) {
+                console.warn('[VibeHub] Resource failed to load:', event.target?.src || event.target?.href);
+                return;
+            }
+            console.error('[VibeHub] Uncaught error:', event?.error || event?.message);
+            this.handleUnexpectedError(event?.error || event?.message);
+        });
+
+        window.addEventListener('unhandledrejection', (event) => {
+            console.error('[VibeHub] Unhandled promise rejection:', event?.reason);
+            this.handleUnexpectedError(event?.reason);
+            // Keep the rejection from being surfaced as a browser error page.
+            if (event && typeof event.preventDefault === 'function') event.preventDefault();
+        });
+    }
+
+    /**
+     * Non-fatal error boundary. Shows a message and renders an in-app fallback
+     * only if the view container was left blank — never a redirect to an error
+     * page, and never a silent failure.
+     */
+    handleUnexpectedError(err) {
+        const now = Date.now();
+        if (this._lastUnexpectedErrorAt && now - this._lastUnexpectedErrorAt < 4000) return;
+        this._lastUnexpectedErrorAt = now;
+
+        try {
+            const container = document.getElementById('view-container');
+            const isBlank = !container || container.innerHTML.trim() === '';
+
+            if (isBlank && State.currentView && State.currentView !== 'start') {
+                this.renderFriendlyFallback(State.currentView, err);
+            }
+
+            if (document.getElementById('app') && !document.getElementById('app').classList.contains('hidden')) {
+                this.showToast(isNetworkError(err)
+                    ? 'Connection issue — we kept your page and session intact. 🔌'
+                    : 'Something hiccupped — your page and session are intact. ⚠️');
+            }
+        } catch (inner) {
+            console.error('[VibeHub] Error boundary failed:', inner);
+        }
+    }
+
+    /** Graceful, in-app fallback so a bad view never becomes an error page. */
+    renderFriendlyFallback(view, err) {
+        const container = document.getElementById('view-container');
+        if (!container) return;
+
+        const unavailable = isNetworkError(err) || !supabaseStatus.isOnline;
+        container.innerHTML = `
+            <div class="view-header animate-fade">
+                <h1 class="view-title">${unavailable ? 'Reconnecting…' : 'We could not load that'}</h1>
+                <p class="text-dim">
+                    ${unavailable
+                        ? 'The VibeHub server is temporarily unreachable. Your session is safe and we are retrying automatically.'
+                        : 'That section could not be displayed. Nothing was lost.'}
+                </p>
+            </div>
+            <div class="empty-state">
+                <span style="font-size:3rem">${unavailable ? '🔌' : '⚠️'}</span>
+                <p>${unavailable ? 'Waiting for the connection to come back.' : 'Try again or head back home.'}</p>
+                <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px">
+                    <button class="btn-primary" onclick="window.App.renderView('${String(view).replace(/'/g, '')}')">Try Again</button>
+                    <button class="btn-secondary" onclick="window.App.navigate('home')">Go to Home</button>
+                </div>
+            </div>`;
+    }
+
+    setupResilience() {
+        try {
+            supabaseStatus.subscribe((state, snap) => this.onSupabaseStateChange(state, snap));
+            // Single, lightweight availability check at boot (not a poll loop).
+            if (typeof navigator === 'undefined' || navigator.onLine) {
+                supabaseStatus.probeSoon(1500);
+            }
+        } catch (err) {
+            console.warn('Resilience setup failed:', err);
+        }
+    }
+
+    onSupabaseStateChange(state, snap) {
+        if (state === 'online') {
+            this.hideConnectionBanner();
+            if (this._wasDegraded) {
+                this._wasDegraded = false;
+                this.showToast('Reconnected to VibeHub ✨');
+                this.refreshViewAfterRecovery();
+            }
+            const draft = postDraft.load();
+            if (draft && draft.draft && draft.draft.text) {
+                this.showToast('Connection restored — tap “Broadcast Vibe” to publish your saved draft.');
+            }
+            return;
+        }
+
+        if (state === 'reconnecting' || state === 'unavailable') {
+            this._wasDegraded = true;
+            this.showConnectionBanner(state, snap);
+        }
+    }
+
+    async refreshViewAfterRecovery() {
+        if (!State.user || !isValidView(State.currentView)) return;
+        try {
+            if (State.currentView === 'home') {
+                await this.renderHomeFeed(State.currentHomeTab || 'vibeline');
+            } else {
+                await this.renderView(State.currentView, false);
+            }
+        } catch (err) {
+            console.warn('Post-recovery refresh failed:', err);
+        }
+    }
+
+    showConnectionBanner(state, snap) {
+        let banner = document.getElementById('connection-banner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'connection-banner';
+            banner.setAttribute('role', 'status');
+            banner.setAttribute('aria-live', 'polite');
+            banner.style.cssText = `
+                position: fixed;
+                left: 50%;
+                transform: translateX(-50%) translateY(-140px);
+                bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+                z-index: 10050;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 10px 14px;
+                border-radius: 12px;
+                background: rgba(20, 12, 28, 0.96);
+                border: 1px solid rgba(255, 120, 60, 0.45);
+                color: #fff;
+                font-size: 0.85rem;
+                max-width: 92vw;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+                transition: transform 0.35s ease, opacity 0.35s ease;
+                opacity: 0;
+                pointer-events: none;
+            `;
+            document.body.appendChild(banner);
+        }
+
+        const retryMs = snap && snap.retryInMs ? Math.round(snap.retryInMs / 1000) : null;
+        banner.innerHTML = `
+            <span aria-hidden="true">🔌</span>
+            <span>${state === 'unavailable'
+                ? 'VibeHub is offline. Everything on this page still works; retrying automatically'
+                : 'Reconnecting to VibeHub…'}</span>
+            <button id="connection-retry-btn" style="background:none;border:1px solid rgba(255,255,255,0.3);color:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:0.8rem">Retry now</button>
+            ${retryMs ? `<span style="opacity:0.7">(${retryMs}s)</span>` : ''}
+        `;
+
+        banner.style.pointerEvents = 'auto';
+        requestAnimationFrame(() => {
+            banner.style.opacity = '1';
+            banner.style.transform = 'translateX(-50%) translateY(0)';
+        });
+
+        const retryBtn = document.getElementById('connection-retry-btn');
+        if (retryBtn) {
+            retryBtn.onclick = async () => {
+                retryBtn.disabled = true;
+                retryBtn.textContent = 'Checking…';
+                await supabaseStatus.probeNow({ automatic: true });
+                if (!supabaseStatus.isOnline) {
+                    retryBtn.disabled = false;
+                    retryBtn.textContent = 'Retry now';
+                }
+            };
+        }
+    }
+
+    hideConnectionBanner() {
+        const banner = document.getElementById('connection-banner');
+        if (!banner) return;
+        banner.style.opacity = '0';
+        banner.style.transform = 'translateX(-50%) translateY(-140px)';
+        banner.style.pointerEvents = 'none';
     }
 
     setupOfflineDetection() {
@@ -505,7 +778,7 @@ class VibeApp {
                 app.classList.remove('hidden');
                 app.style.opacity = '1';
             }
-            this.navigate('home');
+            this.enterAppAtRoute();
         }, 500);
 
         // Safety net: force app visible if transition stalls
@@ -514,14 +787,33 @@ class VibeApp {
             if (appEl && appEl.classList.contains('hidden')) {
                 appEl.classList.remove('hidden');
                 appEl.style.opacity = '1';
-                this.navigate('home');
+                this.enterAppAtRoute();
             }
         }, 1200);
+    }
+
+    /**
+     * Enter the app at whatever route the URL points to (so refreshing a nested
+     * URL keeps the user where they were), otherwise fall back to home.
+     */
+    enterAppAtRoute() {
+        if (this._enteredApp) return;
+        this._enteredApp = true;
+
+        try {
+            const restored = this.restoreRouteFromHash();
+            if (!restored) this.navigate('home');
+        } catch (err) {
+            console.error('[VibeHub] Route restore failed, showing home:', err);
+            this.navigate('home');
+        }
     }
 
     async handleLogout() {
         await this.services.auth.logout(); // always succeeds (try-catch-finally in service)
         State.user = null;
+        this._enteredApp = false;
+        history.replaceState({ view: 'home' }, '', '#home');
         this.resetAuthForms();
         this.transitionToLogin();
     }
@@ -606,8 +898,7 @@ class VibeApp {
             });
         }
 
-        const postBtn = document.getElementById('create-post-btn');
-        if (postBtn) postBtn.addEventListener('click', () => this.showCreatePostModal());
+        const postBtn = document.getElementById('create-post-btn');            if (postBtn) postBtn.addEventListener('click', () => this.showCreatePostModal());
 
         const adminTrigger = document.getElementById('admin-trigger');
         if (adminTrigger) adminTrigger.addEventListener('click', () => this.navigate('admin'));
@@ -617,6 +908,14 @@ class VibeApp {
             this.handleBackButton(e);
         });
 
+        // Deep-link / refresh handling: keep the URL and the rendered view in sync.
+        window.addEventListener('hashchange', () => {
+            const route = parseHashRoute();
+            if (route && isValidView(route.view) && route.view !== State.currentView) {
+                this.navigate(route.view, route.view === 'profile' ? route.param : null);
+            }
+        });
+
         // Prevent accidental app exit on mobile back button
         window.addEventListener('beforeunload', (e) => {
             if (State.modalOpen) {
@@ -624,6 +923,40 @@ class VibeApp {
                 e.returnValue = '';
             }
         });
+    }
+
+    /**
+     * Resolve the initial route from the URL hash so refreshing or arriving at
+     * a nested URL lands on a valid view instead of a blank/error state.
+     */
+    restoreRouteFromHash({ replace = true } = {}) {
+        const route = parseHashRoute();
+
+        if (!route) {
+            return false;
+        }
+
+        if (!isValidView(route.view)) {
+            // Unknown route: normalise it back to home instead of erroring.
+            console.warn('[VibeHub] Unknown route in URL, falling back to home:', route.view);
+            if (replace) history.replaceState({ view: 'home' }, '', '#home');
+            this.showToast('That link is not available — showing your feed instead.');
+            return false;
+        }
+
+        if (AUTH_ROUTES.has(route.view) && !State.user) {
+            // Protected route while signed out: stay on the login screen and
+            // remember nothing sensitive. No error page.
+            if (replace) history.replaceState({ view: 'home' }, '', '#home');
+            return false;
+        }
+
+        const data = route.view === 'profile' ? route.param : null;
+        State.navStack = [];
+        State.currentView = route.view;
+        if (data) State.viewingUserId = data;
+        this.renderView(route.view, true);
+        return true;
     }
 
     handleBackButton(e) {
@@ -652,9 +985,15 @@ class VibeApp {
                 history.pushState({ view: State.currentView }, '', `#${State.currentView}`);
                 return;
             }
-            
+
+            // Never render a view we do not know about — fall back to home.
+            if (!isValidView(e.state.view)) {
+                this.navigate('home');
+                return;
+            }
+
             this.renderView(e.state.view, false);
-            
+
             // If at root and trying to go back, show exit confirmation
             if (e.state.view === 'home' && State.navStack.length <= 1) {
                 this.showExitConfirmation();
@@ -673,6 +1012,23 @@ class VibeApp {
     }
 
      navigate(view, data = null) {
+         // Coerce unknown routes into a valid one rather than rendering an error
+         // page or pushing a broken URL into history.
+         if (!isValidView(view)) {
+             if (view && view !== 'start') {
+                 console.warn('[VibeHub] navigate() blocked unknown view:', view);
+                 this.showToast('That section is not available yet.');
+             }
+             view = 'home';
+             data = null;
+         }
+
+         // Protected views while signed out go to the login screen.
+         if (AUTH_ROUTES.has(view) && !State.user) {
+             this.handleLogout();
+             return;
+         }
+
          // Allow re-navigating to profile even if already on profile view (for viewing different users)
          // Allow navigation from 'start' state (initial state before first render)
          if (State.currentView === view && view !== 'profile' && State.currentView !== 'start') return;
@@ -695,11 +1051,18 @@ class VibeApp {
              }
          }
          
-         history.pushState({ view }, '', `#${view}`);
+         history.pushState({ view }, '', buildHash(view, typeof data === 'string' ? data : null));
          this.renderView(view);
      }
 
     async renderView(view, updateNav = true) {
+        // Guard: an invalid view must never reach the renderer or the URL bar.
+        if (!isValidView(view)) {
+            console.warn('[VibeHub] renderView() received invalid view:', view);
+            view = 'home';
+            history.replaceState({ view }, '', '#home');
+        }
+
         State.currentView = view;
         const container = document.getElementById('view-container');
         if (!container) return;
@@ -779,6 +1142,10 @@ class VibeApp {
                     this.attachSearchEvents();
                     break;
                 }
+                case 'applications': {
+                    container.innerHTML = this.getApplicationsHTML();
+                    break;
+                }
                 case 'notifications': {
                     container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
                     const notifications = await this.services.notifications.getNotifications(State.user.id);
@@ -853,20 +1220,36 @@ class VibeApp {
                 }
                 default:
                     container.innerHTML = `
-                        <div class="view-header">
+                        <div class="view-header animate-fade">
                             <h1 class="view-title">${view.charAt(0).toUpperCase() + view.slice(1)}</h1>
                             <p class="text-dim">This feature is coming soon to the Pulse.</p>
+                        </div>
+                        <div class="empty-state">
+                            <span style="font-size:3rem">🚧</span>
+                            <p>Nothing is broken — this section just has not launched yet.</p>
+                            <button class="btn-primary" onclick="window.App.navigate('home')">Back to Home</button>
                         </div>`;
             }
         } catch (err) {
             console.error('renderView error:', err);
-            container.innerHTML = `
-                <div class="error-view">
-                    <h2>Something went wrong</h2>
-                    <p class="text-dim">Could not load this view. Please try again.</p>
-                    <button class="btn-primary" onclick="window.App.renderView('${view}')">Try Again</button>
-                    <button class="btn-secondary" onclick="window.App.navigate('home')">Go to Home</button>
-                </div>`;
+
+            // Distinguish an outage from a genuine application error so the user
+            // gets an accurate message (and never a raw framework error page).
+            const unavailable = isNetworkError(err) || !supabaseStatus.isOnline;
+
+            if (unavailable) {
+                this.renderFriendlyFallback(view, err);
+            } else {
+                container.innerHTML = `
+                    <div class="error-view">
+                        <h2>We could not load this section</h2>
+                        <p class="text-dim">${(err && err.message) ? String(err.message).replace(/</g, '&lt;') : 'Please try again in a moment.'}</p>
+                        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+                            <button class="btn-primary" onclick="window.App.renderView('${String(view).replace(/'/g, '')}')">Try Again</button>
+                            <button class="btn-secondary" onclick="window.App.navigate('home')">Go to Home</button>
+                        </div>
+                    </div>`;
+            }
         }
     }
 
@@ -879,7 +1262,7 @@ class VibeApp {
                         <h1 class="view-title">VibeStream</h1>
                         <p class="text-dim">Live neural broadcasts from the collective.</p>
                     </div>
-                    <button class="btn-primary" onclick="window.App.showToast('Live streaming coming soon!')">📡 Start Stream</button>
+                    <button class="btn-primary" onclick="window.App.showStartStreamModal()">📡 Start Stream</button>
                 </div>
             </div>
             <div class="video-feed">
@@ -892,6 +1275,37 @@ class VibeApp {
                        </div>`
                 }
             </div>`;
+    }
+    showStartStreamModal() {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        content.innerHTML = '<div class="modal-header"><h2>Start a Stream</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div><div style="padding:20px"><input type="text" id="stream-title" class="login-input" placeholder="Stream title" style="margin-bottom:15px;width:100%"><textarea id="stream-description" class="login-input" placeholder="What is your stream about?" rows="3" style="margin-bottom:15px;width:100%;resize:none"></textarea><button class="btn-primary" onclick="window.App.startStream()" style="width:100%">Go Live!</button></div>';
+
+        modal.classList.remove('hidden');
+        this.openModal();
+    }
+
+
+    async startStream() {
+        const title = document.getElementById('stream-title')?.value?.trim();
+        const description = document.getElementById('stream-description')?.value?.trim();
+        
+        if (!title) {
+            this.showToast('Please enter a stream title');
+            return;
+        }
+        
+        try {
+            await this.services.video.createStream(State.user.id, title, description || '');
+            this.closeModal();
+            this.showToast('Stream created! Go live from your streaming tool.');
+            this.navigate('vibestream');
+        } catch (err) {
+            console.error('Error starting stream:', err);
+            this.showToast('Could not start stream: ' + err.message);
+        }
     }
 
     // FIXED: Was defined in old getSyncRoomsHTML call but method was missing
@@ -1132,10 +1546,13 @@ class VibeApp {
             <div class="debates-list">
                 ${debates && debates.length > 0
                     ? debates.map(d => `
-                        <div class="debate-card glass-panel animate-slide-up" onclick="window.App.showDebateModal('${d.id}')">
+                        <div class="debate-card glass-panel animate-slide-up" onclick="window.App.openDebateRoom('${d.id}')">
                             <div class="debate-header">
                                 <h3>${d.title || 'Untitled Debate'}</h3>
-                                <span class="debate-status ${d.status}">${d.status}</span>
+                                <div style="display:flex;align-items:center;gap:8px">
+                                    <span class="debate-status ${d.status}">${d.status}</span>
+                                    ${d.created_by?.id === window.App?.getCurrentUser?.()?.id ? `<button class="btn-danger btn-small" onclick="event.stopPropagation(); window.App.closeDebateRoom('${d.id}')" title="Close Debate" style="font-size:0.7rem;padding:2px 8px">Close</button>` : ''}
+                                </div>
                             </div>
                             <p>${d.description || 'Join the discussion.'}</p>
                             <div class="debate-stats">
@@ -1780,6 +2197,163 @@ class VibeApp {
             </div>`;
     }
 
+    /**
+     * Applications directory.
+     *
+     * The Yamassee ecosystem apps below are separate, independently hosted web
+     * applications (each with its own optional WebView wrapper). VibeHub links
+     * to them with plain HTTPS navigation and never touches their routing,
+     * sessions, auth, PWA behaviour or headers.
+     *
+     * Links deliberately avoid `target="_blank"` inside embedded WebViews,
+     * because many Android WebView hosts silently drop new-window requests —
+     * which would make the app button look broken.
+     */
+    getApplicationsHTML() {
+        const embedded = isEmbeddedOrStandalone();
+        const externalTarget = embedded ? '_self' : '_blank';
+
+        const ecosystem = [
+            {
+                name: 'SalonGo',
+                url: 'https://salongo.org',
+                tag: '💈 BOOKING',
+                accent: 'rgba(255, 120, 180, 0.45)',
+                gradient: 'linear-gradient(135deg, #7b1e4b, #ff9ec7)',
+                emoji: '💈',
+                description: 'Book and manage salon appointments, services and client schedules on the go.'
+            },
+            {
+                name: 'ServicesGuru',
+                url: 'https://servicesguru.org',
+                tag: '🛠️ SERVICES',
+                accent: 'rgba(90, 200, 250, 0.45)',
+                gradient: 'linear-gradient(135deg, #0f3d5c, #6fd6ff)',
+                emoji: '🛠️',
+                description: 'Discover, offer and manage professional services with providers and clients in one place.'
+            },
+            {
+                name: 'One Dollar Dynasty',
+                url: 'https://onedollardynasty.win',
+                tag: '💵 COMMERCE',
+                accent: 'rgba(120, 230, 150, 0.45)',
+                gradient: 'linear-gradient(135deg, #10421f, #7bea9b)',
+                emoji: '💵',
+                description: 'Access affordable everyday deals and micro-commerce experiences from the Dynasty network.'
+            },
+            {
+                name: 'Yamassee',
+                url: 'https://yamassee.cc',
+                tag: '🌐 ECOSYSTEM',
+                accent: 'rgba(200, 150, 255, 0.45)',
+                gradient: 'linear-gradient(135deg, #2b1055, #b07bff)',
+                emoji: '🌐',
+                description: 'The Yamassee ecosystem home — explore the full network of community sites and services.'
+            }
+        ];
+
+        const externalCards = ecosystem.map(app => `
+                <div class="app-card glass-panel" style="display: flex; flex-direction: column; overflow: hidden; height: 100%; border: 1px solid rgba(157, 80, 187, 0.2);">
+                    <div style="height: 150px; overflow: hidden; position: relative; background: #110e1a;">
+                        <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 3rem; background: ${app.gradient};">
+                            ${app.emoji}
+                        </div>
+                        <div style="position: absolute; bottom: 10px; left: 10px; background: rgba(5, 5, 5, 0.8); padding: 5px 10px; border-radius: 5px; font-size: 0.8rem; font-family: 'Space Mono'; border: 1px solid ${app.accent};">
+                            ${app.tag}
+                        </div>
+                    </div>
+                    <div style="padding: 20px; display: flex; flex-direction: column; flex-grow: 1; gap: 10px;">
+                        <h3 style="margin: 0; font-family: 'Syne'; font-size: 1.25rem;">${app.name}</h3>
+                        <p style="margin: 0; font-size: 0.9rem; color: var(--text-dim, #888); line-height: 1.4; flex-grow: 1;">
+                            ${app.description}
+                        </p>
+                        <a href="${app.url}"
+                           class="btn-primary app-launch-link"
+                           target="${externalTarget}"
+                           rel="noopener noreferrer"
+                           style="text-align: center; text-decoration: none; padding: 10px; margin-top: 10px; display: block; border-radius: 8px;">
+                            Open ${app.name} ↗
+                        </a>
+                    </div>
+                </div>`).join('');
+
+        return `
+            <div class="view-header animate-fade">
+                <h1 class="view-title">Apps</h1>
+                <p class="text-dim">Launch ecosystem applications, premium extensions and interactive experiences built around VibeHub.</p>
+            </div>
+            <h2 class="section-title" style="margin-top:6px">Yamassee Ecosystem</h2>
+            <div class="apps-grid animate-fade" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; padding: 10px 0;">
+                ${externalCards}
+            </div>
+
+            <h2 class="section-title" style="margin-top:20px">VibeHub Originals</h2>
+            <div class="apps-grid animate-fade" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; padding: 10px 0;">
+
+                <!-- Grimoire App -->
+                <div class="app-card glass-panel" style="display: flex; flex-direction: column; overflow: hidden; height: 100%; border: 1px solid rgba(157, 80, 187, 0.2);">
+                    <div style="height: 150px; overflow: hidden; position: relative;">
+                        <img src="Applications/Grimoire%20App%201/cover.png" alt="Grimoire Cover" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='vibehub-os-wallpaper.png'">
+                        <div style="position: absolute; bottom: 10px; left: 10px; background: rgba(5, 5, 5, 0.8); padding: 5px 10px; border-radius: 5px; font-size: 0.8rem; font-family: 'Space Mono'; border: 1px solid rgba(157, 80, 187, 0.4);">
+                            📖 HERBAL SCIENCE
+                        </div>
+                    </div>
+                    <div style="padding: 20px; display: flex; flex-direction: column; flex-grow: 1; gap: 10px;">
+                        <h3 style="margin: 0; font-family: 'Syne'; font-size: 1.25rem;">The Grimoire of Herbal Science</h3>
+                        <p style="margin: 0; font-size: 0.9rem; color: var(--text-dim, #888); line-height: 1.4; flex-grow: 1;">
+                            Explore a premium herbal grimoire application featuring deep scientific knowledge, tarot card draws, astrological connections, and interactive herb mixing calculations.
+                        </p>
+                        <a href="Applications/Grimoire%20App%201/index.html" target="${externalTarget}" rel="noopener noreferrer" class="btn-primary app-launch-link" style="text-align: center; text-decoration: none; padding: 10px; margin-top: 10px; display: block; border-radius: 8px;">
+                            Launch Application ✦
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Shatterbound -->
+                <div class="app-card glass-panel" style="display: flex; flex-direction: column; overflow: hidden; height: 100%; border: 1px solid rgba(157, 80, 187, 0.2);">
+                    <div style="height: 150px; overflow: hidden; position: relative; background: #110e1a;">
+                        <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 3rem; background: linear-gradient(135deg, #4b1248, #f0c27b);">
+                            ⚔️
+                        </div>
+                        <div style="position: absolute; bottom: 10px; left: 10px; background: rgba(5, 5, 5, 0.8); padding: 5px 10px; border-radius: 5px; font-size: 0.8rem; font-family: 'Space Mono'; border: 1px solid rgba(255, 100, 50, 0.4);">
+                            🎮 VIBEHUB ORIGINAL
+                        </div>
+                    </div>
+                    <div style="padding: 20px; display: flex; flex-direction: column; flex-grow: 1; gap: 10px;">
+                        <h3 style="margin: 0; font-family: 'Syne'; font-size: 1.25rem;">SHATTERBOUND — Nexus Crawler</h3>
+                        <p style="margin: 0; font-size: 0.9rem; color: var(--text-dim, #888); line-height: 1.4; flex-grow: 1;">
+                            Dive into Shatterbound, an original VibeHub side-project game. Build your character, traverse the mysterious Nexus grid, unlock upgrades, and defeat digital threats.
+                        </p>
+                        <a href="vibehub-shatterbound-v1.html" target="${externalTarget}" rel="noopener noreferrer" class="btn-primary app-launch-link" style="text-align: center; text-decoration: none; padding: 10px; margin-top: 10px; display: block; border-radius: 8px;">
+                            Play Standalone ✦
+                        </a>
+                    </div>
+                </div>
+
+                <!-- GameHub -->
+                <div class="app-card glass-panel" style="display: flex; flex-direction: column; overflow: hidden; height: 100%; border: 1px solid rgba(157, 80, 187, 0.2);">
+                    <div style="height: 150px; overflow: hidden; position: relative; background: #0c1a1e;">
+                        <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 3rem; background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);">
+                            🎮
+                        </div>
+                        <div style="position: absolute; bottom: 10px; left: 10px; background: rgba(5, 5, 5, 0.8); padding: 5px 10px; border-radius: 5px; font-size: 0.8rem; font-family: 'Space Mono'; border: 1px solid rgba(0, 180, 216, 0.4);">
+                            👥 MULTIPLAYER
+                        </div>
+                    </div>
+                    <div style="padding: 20px; display: flex; flex-direction: column; flex-grow: 1; gap: 10px;">
+                        <h3 style="margin: 0; font-family: 'Syne'; font-size: 1.25rem;">GameHub Lobby</h3>
+                        <p style="margin: 0; font-size: 0.9rem; color: var(--text-dim, #888); line-height: 1.4; flex-grow: 1;">
+                            Connect with other users in the multiplayer game lobby. Enjoy in-app voice, real-time chat, and start multiplayer lobby sessions.
+                        </p>
+                        <button onclick="window.App.navigate('gameroom')" class="btn-primary" style="padding: 10px; margin-top: 10px; border: none; border-radius: 8px; cursor: pointer; width: 100%;">
+                            Enter Lobby ✦
+                        </button>
+                    </div>
+                </div>
+
+            </div>`;
+    }
+
     getNotificationsHTML(notifications = []) {
         const notificationsList = notifications.length > 0
             ? notifications.map(n => `
@@ -2056,6 +2630,10 @@ class VibeApp {
         } catch (err) {
             this.showToast('Could not start conversation: ' + err.message);
         }
+    }
+
+    selectConversation(conversationId) {
+        this.openConversation(conversationId);
     }
 
     async openConversation(conversationId) {
@@ -2448,8 +3026,44 @@ class VibeApp {
         return div.innerHTML;
     }
 
-    showAttachMenu() {
-        this.showToast('Media attachments coming soon');
+showAttachMenu() {
+        if (!this.currentConversationId) return;
+
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*,video/*';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+
+        input.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) { input.remove(); return; }
+
+            if (file.size > 10 * 1024 * 1024) {
+                this.showToast('File too large (max 10MB)');
+                input.remove();
+                return;
+            }
+
+            this.showToast('Uploading media...');
+            try {
+                const preview = file.type.startsWith('image/') ? 'Image' : 'Video';
+                await this.services.messaging.sendMessage(
+                    this.currentConversationId,
+                    State.user.id,
+                    preview,
+                    file
+                );
+                this.showToast('Media sent');
+                this.openConversation(this.currentConversationId);
+            } catch (err) {
+                console.error('Error sending media:', err);
+                this.showToast('Could not send media');
+            }
+            input.remove();
+        };
+
+        input.click();
     }
 
     showMessageActions(messageId, isMine) {
@@ -3067,7 +3681,7 @@ class VibeApp {
     }
 
     navigateToProfile(userId) {
-        this.navigate('profile');
+        this.navigate('profile', userId);
     }
 
     async renderHomeFeed(activeTab = 'vibeline') {
@@ -4301,8 +4915,91 @@ class VibeApp {
         }
     }
 
-    showAddToTopEight() {
-        this.showToast('Add to Top 8 feature coming soon');
+showAddToTopEight() {
+        if (!State.user) {
+            this.showToast('Please log in first');
+            return;
+        }
+
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        content.innerHTML = '<div class="modal-header"><h2>Add to Top 8</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div><div style="padding:20px;text-align:center"><div class="spinner"></div><p style="margin-top:10px">Loading friends...</p></div>';
+        modal.classList.remove('hidden');
+        this.openModal();
+        modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
+
+        this.loadAddToTopEightContent();
+    }
+
+    async loadAddToTopEightContent() {
+        const content = document.getElementById('modal-content');
+        if (!content) return;
+
+        try {
+            const friends = await this.services.friends.getFriends(State.user.id);
+            const currentTopEight = State.user.top_eight || [];
+            const availableFriends = friends.filter(f => !currentTopEight.includes(f.friendId));
+            const slotsLeft = 8 - currentTopEight.length;
+
+            if (availableFriends.length === 0) {
+                content.innerHTML = '<div class="modal-header"><h2>Add to Top 8</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div><div style="padding:40px;text-align:center"><p>No available friends to add.</p><p class="text-dim">Make more friends to fill your Top 8!</p></div>';
+                return;
+            }
+
+            const cardsHTML = availableFriends.map(f => {
+                const avatar = f.avatarUrl || ('https://api.dicebear.com/7.x/avataaars/svg?seed=' + f.friendId);
+                const name = this.escapeHtml(f.name || f.username);
+                const username = this.escapeHtml(f.username || 'user');
+                return '<div class="friend-card glass-panel" style="display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;cursor:pointer" onclick="window.App.addToTopEight(\'' + f.friendId + '\');window.App.closeModal()">' +
+                    '<img src="' + avatar + '" style="width:44px;height:44px;border-radius:50%;object-fit:cover" alt="">' +
+                    '<div style="flex:1">' +
+                    '<strong>' + name + '</strong>' +
+                    '<p class="text-dim">@' + username + '</p>' +
+                    '</div>' +
+                    '<span style="color:var(--primary-purple);font-size:1.2rem">+</span>' +
+                    '</div>';
+            }).join('');
+
+            content.innerHTML =
+                '<div class="modal-header"><h2>Add to Top 8</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div>' +
+                '<p style="padding:0 20px;color:var(--text-dim)">' + slotsLeft + ' slot' + (slotsLeft !== 1 ? 's' : '') + ' available</p>' +
+                '<div style="padding:10px 20px 20px;max-height:400px;overflow-y:auto">' +
+                cardsHTML +
+                '</div>';
+        } catch (err) {
+            console.error('Error loading friends for Top 8:', err);
+            content.innerHTML = '<div class="modal-header"><h2>Add to Top 8</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div><div style="padding:40px;text-align:center"><p>Could not load friends.</p></div>';
+        }
+    }
+
+    async addToTopEight(friendId) {
+        if (!State.user) return;
+
+        try {
+            const currentTopEight = State.user.top_eight || [];
+            if (currentTopEight.length >= 8) {
+                this.showToast('Top 8 is full! Remove someone first.');
+                return;
+            }
+            if (currentTopEight.includes(friendId)) {
+                this.showToast('Already in your Top 8');
+                return;
+            }
+
+            const newTopEight = [...currentTopEight, friendId];
+            await this.services.friends.updateTopEight(State.user.id, newTopEight);
+            State.user.top_eight = newTopEight;
+            this.showToast('Added to Top 8!');
+
+            if (State.currentView === 'profile') {
+                this.renderView('profile');
+            }
+        } catch (err) {
+            console.error('Error adding to Top 8:', err);
+            this.showToast('Could not add to Top 8: ' + err.message);
+        }
     }
 
     async acceptFriendRequestFromProfile(userId) {
@@ -4927,7 +5624,7 @@ class VibeApp {
 
     navigateToOwnProfile() {
         State.viewingUserId = null;
-        this.navigate('profile');
+        this.navigate('profile', userId);
     }
 
     // --- EVENT ATTACHMENT HELPERS ---
@@ -5156,9 +5853,58 @@ class VibeApp {
         }
     }
 
-    showAllMutuals(userId) {
-        // Show modal with all mutual friends
-        this.showToast('All mutual friends view coming soon');
+showAllMutuals(userId) {
+        if (!State.user) return;
+
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        content.innerHTML = '<div class="modal-header"><h2>Mutual Friends</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div><div style="padding:40px;text-align:center"><div class="spinner"></div><p style="margin-top:10px">Loading mutual friends...</p></div>';
+        modal.classList.remove('hidden');
+        this.openModal();
+        modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
+
+        this.loadAllMutuals(userId);
+    }
+
+    async loadAllMutuals(userId) {
+        const content = document.getElementById('modal-content');
+        if (!content) return;
+
+        try {
+            const mutuals = await this.services.friends.getMutualFriends(State.user.id, userId);
+
+            if (!mutuals || mutuals.length === 0) {
+                content.innerHTML = '<div class="modal-header"><h2>Mutual Friends</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div><div style="padding:40px;text-align:center"><p>No mutual friends found.</p></div>';
+                return;
+            }
+
+            const cardsHTML = mutuals.map(m => {
+                const avatar = m.avatar_url || ('https://api.dicebear.com/7.x/avataaars/svg?seed=' + m.id);
+                const name = this.escapeHtml(m.name || m.username || 'User');
+                const username = this.escapeHtml(m.username || 'user');
+                const navClick = `window.App.navigate('profile','${m.id}');window.App.closeModal()`;
+                const msgClick = `event.stopPropagation();window.App.startMessage('${m.id}');window.App.closeModal()`;
+                return '<div class="friend-card glass-panel" style="display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px">' +
+                    '<img src="' + avatar + '" style="width:44px;height:44px;border-radius:50%;object-fit:cover;cursor:pointer" onclick="' + navClick + '" alt="">' +
+                    '<div style="flex:1;cursor:pointer" onclick="' + navClick + '">' +
+                    '<strong>' + name + '</strong>' +
+                    '<p class="text-dim">@' + username + '</p>' +
+                    '</div>' +
+                    '<button class="btn-primary btn-small" onclick="' + msgClick + '">Message</button>' +
+                    '</div>';
+            }).join('');
+
+            content.innerHTML =
+                '<div class="modal-header"><h2>Mutual Friends (' + mutuals.length + ')</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div>' +
+                '<div style="padding:10px 20px 20px;max-height:450px;overflow-y:auto">' +
+                cardsHTML +
+                '</div>';
+        } catch (err) {
+            console.error('Error loading mutual friends:', err);
+            content.innerHTML = '<div class="modal-header"><h2>Mutual Friends</h2><button class="modal-close" onclick="window.App.closeModal()">&times;</button></div><div style="padding:40px;text-align:center"><p>Could not load mutual friends.</p></div>';
+        }
     }
 
     attachSettingsEvents() {
@@ -5592,6 +6338,14 @@ class VibeApp {
         }
     }
 
+    startCommentAudioRecording(postId) {
+        this.showToast('Audio recording coming soon! 🎤');
+    }
+
+    startCommentVideoRecording(postId) {
+        this.showToast('Video recording coming soon! 📹');
+    }
+
     async submitComment(postId, parentId = null) {
         const textEl = document.getElementById('comment-text');
         const audioEl = document.getElementById('comment-audio');
@@ -5771,7 +6525,7 @@ class VibeApp {
             const profileSection = document.getElementById('sidebar-user-profile');
             if (profileSection) {
                 profileSection.onclick = () => {
-                    this.navigate('profile');
+                    this.navigate('profile', userId);
                     this.toggleMobileMenu();
                 };
             }
@@ -6041,7 +6795,7 @@ class VibeApp {
             State.user.music_url = updated.music_url;
 
             this.showToast('Profile updated ✨');
-            this.navigate('profile');
+            this.navigate('profile', userId);
         } catch (err) {
             this.showToast('Update failed: ' + err.message);
         }
@@ -6347,6 +7101,30 @@ class VibeApp {
         }
     }
 
+    async openDebateRoom(debateId) {
+        const modal = document.getElementById('modal-container');
+        const content = document.getElementById('modal-content');
+        if (!modal || !content) return;
+
+        try {
+            const debate = await this.services.debates.getDebateRoomById(debateId);
+            if (!debate) {
+                this.showToast('Debate not found');
+                return;
+            }
+
+            content.innerHTML = Components.debateModal(debate.post_id, debate);
+            modal.classList.remove('hidden');
+            this.openModal();
+            modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
+
+            await this.loadDebateContent(debate);
+        } catch (err) {
+            console.error('Error opening debate room:', err);
+            this.showToast('Could not open debate');
+        }
+    }
+
     async createDebateRoom(postId) {
         const titleEl = document.getElementById('debate-title');
         const descEl = document.getElementById('debate-description');
@@ -6401,18 +7179,21 @@ class VibeApp {
             // Get comments for each side
             const sideAComments = await this.services.debates.getDebateComments(debate.id, 'a');
             const sideBComments = await this.services.debates.getDebateComments(debate.id, 'b');
+            const allCommentIds = [...sideAComments, ...sideBComments].map(c => c.id);
+            const voteMap = await this.services.debates.getDebateCommentVoteCounts(allCommentIds);
 
             contentEl.innerHTML = `
+                <div data-debate-id="${debate.id}">
                 ${Components.debateRoom(debate, stats, userSide)}
                 ${userSide ? `
                     <div class="debate-comments-container">
                         <div class="debate-side-column">
                             <h4 style="color: #60a5fa; margin-bottom: 10px;">${debate.side_a_label}</h4>
-                            ${Components.debateComments(sideAComments, 'a')}
+                            ${Components.debateComments(sideAComments, 'a', voteMap)}
                         </div>
                         <div class="debate-side-column">
                             <h4 style="color: #f87171; margin-bottom: 10px;">${debate.side_b_label}</h4>
-                            ${Components.debateComments(sideBComments, 'b')}
+                            ${Components.debateComments(sideBComments, 'b', voteMap)}
                         </div>
                     </div>
                     <div class="debate-input-area" style="margin-top: 20px; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 12px;">
@@ -6422,6 +7203,7 @@ class VibeApp {
                                 onclick="window.App.addDebateComment('${debate.id}', '${debate.post_id}')">Post Argument</button>
                     </div>
                 ` : ''}
+                </div>
             `;
         } catch (err) {
             console.error('Error loading debate content:', err);
@@ -6512,11 +7294,75 @@ class VibeApp {
         }
     }
 
+    async closeDebateRoom(debateId) {
+        if (!State.user) {
+            this.showToast('Log in to manage debates');
+            return;
+        }
+
+        if (!confirm('Close this debate? It will no longer appear in the active debates list.')) {
+            return;
+        }
+
+        try {
+            await this.services.debates.closeDebateRoom(debateId, State.user.id);
+            this.showToast('Debate closed');
+            this.closeModal();
+
+            if (State.currentView === 'debate') {
+                const container = document.getElementById('view-container');
+                if (container) {
+                    container.innerHTML = '<div class="loader-view"><div class="spinner"></div></div>';
+                    const debates = await this.services.debates.getActiveDebates();
+                    container.innerHTML = this.getDebatesListHTML(debates);
+                }
+            }
+        } catch (err) {
+            console.error('Error closing debate:', err);
+            this.showToast('Could not close debate: ' + err.message);
+        }
+    }
+
+    async voteDebateComment(commentId, vote) {
+        if (!State.user) {
+            this.showToast('Log in to vote on arguments');
+            return;
+        }
+
+        try {
+            await this.services.debates.voteDebateComment(commentId, State.user.id, vote);
+            this.showToast(vote === 1 ? 'Upvoted!' : 'Downvoted');
+
+            const debateId = document.querySelector('[data-debate-id]')?.dataset?.debateId;
+            if (debateId) {
+                const debate = await this.services.debates.getDebateRoomById(debateId);
+                if (debate) {
+                    await this.loadDebateContent(debate);
+                }
+            }
+        } catch (err) {
+            console.error('Error voting on debate comment:', err);
+            this.showToast('Could not vote: ' + err.message);
+        }
+    }
+
     // --- MODULAR COMPOSER ---
     showCreatePostModal() {
         const modal = document.getElementById('modal-container');
         const content = document.getElementById('modal-content');
         if (!modal || !content) return;
+
+        // Remember exactly where the user was so a successful post can return
+        // them here instead of bouncing them to an error page.
+        this.composerOrigin = {
+            view: isValidView(State.currentView) ? State.currentView : 'home',
+            tab: State.currentHomeTab || 'vibeline',
+            viewingUserId: State.viewingUserId || null
+        };
+
+        // Restore an unsent draft (e.g. a post that failed while the backend was
+        // unreachable) so content is never silently discarded.
+        const draft = postDraft.load();
 
         // Initialize composer
         const composer = new Composer({
@@ -6530,11 +7376,20 @@ class VibeApp {
         
         modal.querySelector('.modal-backdrop')?.addEventListener('click', () => this.closeModal());
         composer.attachEvents();
+
+        // Pre-fill a previously failed draft, if there is one.
+        if (draft && draft.draft && draft.draft.text) {
+            const textarea = document.getElementById('composer-text');
+            if (textarea && !textarea.value) {
+                textarea.value = draft.draft.text;
+                this.showToast('Restored your unsent draft.');
+            }
+        }
     }
 
     async submitPost(data) {
-        const { text, mediaFile, mediaType } = data;
-        
+        const { text, mediaFile } = data || {};
+
         if (!text && !mediaFile) {
             this.showToast('Add some content to your vibe!');
             return;
@@ -6544,8 +7399,15 @@ class VibeApp {
             return;
         }
 
+        // Where we must return the user after a successful publish.
+        const origin = this.composerOrigin || {
+            view: isValidView(State.currentView) ? State.currentView : 'home',
+            tab: State.currentHomeTab || 'vibeline',
+            viewingUserId: State.viewingUserId || null
+        };
+
         let processedMediaFile = mediaFile;
-        
+
         // Validate and compress video (30 seconds max)
         if (mediaFile && mediaFile.type.startsWith('video/')) {
             const isValidDuration = await this.validateVideoDuration(mediaFile, 30);
@@ -6553,33 +7415,154 @@ class VibeApp {
                 this.showToast('Video must be 30 seconds or less ⏱️');
                 return;
             }
-            
+
             // Compress video if larger than 10MB
             if (mediaFile.size > 10 * 1024 * 1024) {
-                this.showToast('Optimizing video...');
-                processedMediaFile = await this.compressVideo(mediaFile, 30, 720, 720);
+                try {
+                    this.showToast('Optimizing video...');
+                    processedMediaFile = await this.compressVideo(mediaFile, 30, 720, 720);
+                } catch (compressErr) {
+                    console.warn('Video compression failed, using original:', compressErr);
+                    processedMediaFile = mediaFile;
+                }
             }
         }
 
+        const submitBtn = document.getElementById('composer-submit-btn');
+        const originalBtnLabel = submitBtn ? submitBtn.textContent : null;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Broadcasting…';
+        }
+
+        this.showToast('Broadcasting vibe...');
+
         try {
-            this.showToast('Broadcasting vibe...');
-            await this.services.data.addPost({
+            const createdPost = await this.services.data.addPost({
                 userId: State.user.id,
                 handle: State.user.username,
                 content: text || '',
                 mediaFile: processedMediaFile || null,
                 tags: []
             });
-            this.showToast('Vibe broadcasted! ✨');
-            this.closeModal();
-            
-            // Refresh timeline
-            if (State.currentView === 'home') {
-                this.renderHomeFeed(State.currentHomeTab || 'vibeline');
+
+            // Never claim success unless the row came back from Supabase.
+            if (!createdPost || !createdPost.id) {
+                const unconfirmed = new Error('The server did not confirm this post.');
+                unconfirmed.code = 'WRITE_NOT_CONFIRMED';
+                throw unconfirmed;
             }
+
+            postDraft.clear();
+            this.closeModal();
+            this.showToast('Vibe broadcast! ✨');
+
+            // Return the user to where they were (or the feed) and refresh it so
+            // the new post shows up immediately — no reload, no error page.
+            await this.returnAfterPost(origin);
         } catch (err) {
             console.error('Error posting:', err);
-            this.showToast('Could not broadcast vibe: ' + err.message);
+            this.onPostFailure(err, text, submitBtn, originalBtnLabel);
+        }
+    }
+
+    /**
+     * Intelligent post-publish destination.
+     *
+     * 1. Refresh the page the user came from so the new post appears instantly.
+     * 2. Keep the URL in sync with what is actually rendered.
+     * 3. Only fall back to the feed/home when the origin is unknown.
+     */
+    async returnAfterPost(origin = {}) {
+        let target = isValidView(origin.view) ? origin.view : null;
+
+        if (!target || target === 'login' || target === 'register' || target === 'start') {
+            target = 'home';
+        }
+
+        try {
+            if (target === 'home') {
+                State.currentHomeTab = origin.tab || State.currentHomeTab || 'vibeline';
+                await this.renderHomeFeed(State.currentHomeTab);
+            } else if (target === 'profile') {
+                State.viewingUserId = origin.viewingUserId || State.viewingUserId || null;
+                await this.renderView('profile', true);
+            } else {
+                await this.renderView(target, true);
+            }
+
+            // Keep history/URL pointing at the view we actually rendered, without
+            // adding an extra entry the user would have to back through.
+            const expectedHash = buildHash(
+                target,
+                target === 'profile' ? State.viewingUserId || null : null
+            );
+            if (window.location.hash !== expectedHash) {
+                history.replaceState({ view: target }, '', expectedHash);
+            }
+
+            // Bring the freshly created post into view when one is on screen.
+            requestAnimationFrame(() => this.flashNewestPost());
+        } catch (err) {
+            // The post WAS published — an error here must never look like a
+            // failed post or send the user to an error page.
+            console.error('[VibeHub] Refresh after publish failed:', err);
+            try {
+                this.navigate('home');
+            } catch (fallbackErr) {
+                console.error('[VibeHub] Home fallback failed:', fallbackErr);
+            }
+        }
+    }
+
+    /**
+     * Handle a failed publish honestly: keep the modal (and its content) open,
+     * persist a draft, and explain what actually happened.
+     */
+    onPostFailure(err, text, submitBtn, originalBtnLabel) {
+        const availability =
+            err?.isAvailabilityFailure === true ||
+            err?.code === 'WRITE_NOT_CONFIRMED' ||
+            isNetworkError(err) ||
+            !supabaseStatus.isOnline;
+
+        if (text) {
+            postDraft.save({ text: String(text) });
+        }
+
+        if (availability) {
+            this.showConnectionBanner(
+                supabaseStatus.isOnline ? 'reconnecting' : 'unavailable',
+                supabaseStatus.snapshot()
+            );
+            this.showToast('Your vibe was NOT published — the server could not be reached. It is saved as a draft.');
+        } else {
+            this.showToast('Could not broadcast vibe: ' + (err?.message || 'Please try again'));
+        }
+
+        // Leave the composer open with the user's text intact.
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalBtnLabel || 'Broadcast Vibe ✨';
+        }
+    }
+
+    /** Briefly highlight the newest post so the user sees it landed. */
+    flashNewestPost() {
+        try {
+            const feed = document.getElementById('post-feed') || document.querySelector('.feed-container');
+            const firstPost = feed ? feed.querySelector('.post-card') : null;
+            if (!firstPost) return;
+
+            firstPost.classList.add('post-freshly-created');
+            firstPost.style.transition = 'box-shadow 0.6s ease';
+            firstPost.style.boxShadow = '0 0 0 2px rgba(157, 80, 187, 0.8)';
+            setTimeout(() => {
+                firstPost.style.boxShadow = '';
+                firstPost.classList.remove('post-freshly-created');
+            }, 2600);
+        } catch (err) {
+            console.warn('Could not highlight the new post:', err);
         }
     }
 }

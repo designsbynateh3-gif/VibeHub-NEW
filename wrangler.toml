@@ -1,0 +1,27 @@
+#:schema node_modules/wrangler/config-schema.json
+#
+# VibeHub is deployed as the EXISTING Cloudflare Worker "vibehub"
+# (Workers Static Assets). This config updates that same Worker — it does not
+# create a new project or change its URL.
+#
+#   Live URL:  https://vibehub.designsbynateh3.workers.dev/
+#   Build:     npm run build
+#   Deploy:    npx wrangler deploy
+#
+# `cloudflare-upload/` is produced by build.js (Vite output + Applications/ +
+# service-worker.js + _redirects + _headers).
+
+name = "vibehub"
+compatibility_date = "2026-03-31"
+
+# Assets are served first; `worker.js` runs only when no asset matched. That is
+# what lets us separate "client-side route" (serve the app shell) from
+# "missing static file" (real 404) — see worker.js.
+main = "worker.js"
+
+[assets]
+directory = "./cloudflare-upload"
+binding = "ASSETS"
+# Do not let the asset layer blanket-serve index.html: worker.js decides, so a
+# missing .js/.css never comes back as HTML.
+not_found_handling = "none"
